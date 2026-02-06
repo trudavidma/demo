@@ -413,12 +413,8 @@
     .ios-switch.on .thumb {
       transform: translateX(22px);
     }
-    #previewToggle:not(.on) {
-      opacity: 0.5;
-    }
-    #previewToggle:not(.on) .fill {
-      opacity: 0.5;
-    }
+    #previewToggle:not(.on) { opacity: 0.5; }
+    #previewToggle:not(.on) .fill { opacity: 0.5; }
 
     .ios-switch::after{
       content:"";
@@ -514,18 +510,6 @@
         </div>
       </div>
       <div class="muted">Bottom aligns to the bottom margin line; center aligns within the margin box.</div>
-
-      <div class="sep"></div>
-
-      <!-- ✅ NEW: Rotation controls in Setup -->
-      <label>Rotation (per file)</label>
-      <div style="display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap;">
-        <button id="btnRotateLeftSetup" class="btn-primary" style="padding:8px 12px; font-size:12px;">↺ 90°</button>
-        <button id="btnRotateRightSetup" class="btn-primary" style="padding:8px 12px; font-size:12px;">↻ 90°</button>
-        <button id="btnRotateResetSetup" class="btn-primary" style="padding:8px 12px; font-size:12px; background: linear-gradient(to bottom, #9aa4b2, #7f8a98);">Reset 0°</button>
-        <span class="badge" id="rotationBadge" style="margin:0;">Rotation: 0°</span>
-      </div>
-      <div class="muted">Applies to preview and exports (Raw + Master + History). Rotation is saved per file (based on filename).</div>
 
       <div class="sep"></div>
 
@@ -705,6 +689,7 @@
         <div style="font-size: 11px; font-weight: 700; color: #666; margin-bottom: 8px;">Output Filenames Preview:</div>
         <div id="exportPreviewContent" style="font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #333; line-height: 1.6; max-height: 200px; overflow-y: scroll; overflow-x: hidden;"></div>
       </div>
+
       <style>
         #exportPreviewContent::-webkit-scrollbar { width: 8px; }
         #exportPreviewContent::-webkit-scrollbar-track { background: #f0f0f0; border-radius: 4px; }
@@ -765,7 +750,7 @@
   const sSizeEl = document.getElementById('sSize');
 
   const alphaThEl = document.getElementById('alphaTh');
-  const zipPrefixEl = document.getElementById('zipPrefix'); // (no input in HTML, kept for compatibility)
+  const zipPrefixEl = document.getElementById('zipPrefix'); // (optional, may be null)
   const viewPEREl = document.getElementById('viewPER');
   const viewFROEl = document.getElementById('viewFRO');
   const viewTOPEl = document.getElementById('viewTOP');
@@ -807,45 +792,18 @@
 
   const sizeGridEl = document.getElementById('sizeGrid');
 
-  // iOS wide toggles
+  // ✅ iOS wide toggles
   const alignWideEl = document.getElementById('alignWide');
   const alignToggleEl = document.getElementById('alignToggle');
   const previewToggleEl = document.getElementById('previewToggle');
 
   const seriesScaleEl = document.getElementById('seriesScale');
 
-  // ✅ Rotation controls (Setup)
-  const btnRotateLeftSetup = document.getElementById('btnRotateLeftSetup');
-  const btnRotateRightSetup = document.getElementById('btnRotateRightSetup');
-  const btnRotateResetSetup = document.getElementById('btnRotateResetSetup');
-  const rotationBadgeEl = document.getElementById('rotationBadge');
-
   // State
   let files = [];
   let lastPreview = { file: null, variantLabel: 'L' };
   let currentFileIndex = 0;
   const fileSelectionMap = new Map(); // Map<file.name, boolean>
-
-  // ✅ Rotation state per file
-  const rotationMap = new Map(); // Map<file.name, 0|90|180|270>
-  function normDeg(deg) { return ((deg % 360) + 360) % 360; }
-  function getRotation(fileName) {
-    const v = rotationMap.get(fileName);
-    return (v === undefined) ? 0 : v;
-  }
-  function setRotation(fileName, deg) {
-    rotationMap.set(fileName, normDeg(deg));
-  }
-  function getCurrentTargetFile() {
-    if (!files.length) return null;
-    if (currentFileIndex < 0 || currentFileIndex >= files.length) currentFileIndex = 0;
-    return files[currentFileIndex];
-  }
-  function syncRotationBadge() {
-    const f = getCurrentTargetFile();
-    const deg = f ? getRotation(f.name) : 0;
-    rotationBadgeEl.textContent = `Rotation: ${deg}°`;
-  }
 
   // Preview optimization
   const PREVIEW_SIZE = 500;
@@ -856,13 +814,103 @@
   const seriesScaleCache = new Map();
 
   let state = {
-    previewMode: 'ruler', // 'ruler' | 'clean'
-    align: 'bottom'       // 'bottom' | 'center'
+    previewMode: 'ruler',
+    align: 'bottom'
   };
 
   function log(msg) { logEl.textContent = msg; }
-  function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
   function roundInt(n) { return Math.max(1, Math.round(n)); }
+
+  // ================================
+  // ✅ NEW: Robust drop collection
+  // - supports folder/bundle drop via dataTransfer.items
+  // ================================
+  function getExtLower(name) {
+    const m = String(name || '').trim().match(/\.([a-zA-Z0-9]+)$/);
+    return m ? m[1].toLowerCase() : '';
+  }
+  function isAcceptedImageFile(file) {
+    const type = String(file.type || '').toLowerCase();
+    const ext = getExtLower(file.name);
+    return (
+      type === 'image/png' ||
+      type === 'image/jpeg' ||
+      type === 'image/jpg' ||
+      ext === 'png' ||
+      ext === 'jpg' ||
+      ext === 'jpeg'
+    );
+  }
+
+  // webkit directory traversal
+  async function collectFilesFromDataTransfer(dt) {
+    const collected = [];
+
+    // Prefer items traversal when available (fixes folder drop / bundles)
+    if (dt && dt.items && dt.items.length) {
+      const entries = [];
+      for (const item of dt.items) {
+        if (!item) continue;
+        const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+        if (entry) entries.push(entry);
+        else {
+          const f = item.getAsFile ? item.getAsFile() : null;
+          if (f) collected.push(f);
+        }
+      }
+
+      async function readAllDirectoryEntries(dirReader) {
+        const out = [];
+        while (true) {
+          const batch = await new Promise((resolve, reject) => {
+            dirReader.readEntries(resolve, reject);
+          });
+          if (!batch || !batch.length) break;
+          out.push(...batch);
+        }
+        return out;
+      }
+
+      async function traverseEntry(entry) {
+        if (!entry) return;
+        if (entry.isFile) {
+          const file = await new Promise((resolve, reject) => {
+            entry.file(resolve, reject);
+          });
+          if (file) collected.push(file);
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const children = await readAllDirectoryEntries(reader);
+          for (const child of children) {
+            await traverseEntry(child);
+          }
+        }
+      }
+
+      for (const e of entries) {
+        await traverseEntry(e);
+      }
+    } else if (dt && dt.files && dt.files.length) {
+      collected.push(...dt.files);
+    }
+
+    // Filter only accepted images
+    const accepted = collected.filter(isAcceptedImageFile);
+
+    // De-dupe by (name + size + lastModified) to avoid accidental duplicates
+    const seen = new Set();
+    const uniq = [];
+    for (const f of accepted) {
+      const key = `${f.name}__${f.size}__${f.lastModified}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniq.push(f);
+    }
+
+    // Nice ordering (optional)
+    uniq.sort((a,b) => a.name.localeCompare(b.name));
+    return { accepted: uniq, totalFound: collected.length };
+  }
 
   function refreshVariationPills() {
     document.querySelectorAll('.pill').forEach(lbl => {
@@ -927,36 +975,39 @@
   drop.addEventListener('click', () => fileInput.click());
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragover'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
-  drop.addEventListener('drop', (e) => {
+
+  // ✅ UPDATED DROP: uses robust collector (fixes multi-file folder/bundle drop)
+  drop.addEventListener('drop', async (e) => {
     e.preventDefault();
     drop.classList.remove('dragover');
-    const dropped = [...(e.dataTransfer.files || [])].filter(f => {
-      const type = (f.type || '').toLowerCase();
-      const name = (f.name || '').toLowerCase();
-      return type === 'image/png' ||
-             type === 'image/jpeg' ||
-             type === 'image/jpg' ||
-             name.endsWith('.png') ||
-             name.endsWith('.jpg') ||
-             name.endsWith('.jpeg');
-    });
-    if (dropped.length > 0) {
-      if (files.length > 0) showFileActionModal(dropped);
-      else handleFiles(dropped, false);
+
+    const { accepted, totalFound } = await collectFilesFromDataTransfer(e.dataTransfer);
+
+    if (accepted.length === 0) {
+      log(
+        `Drop received but no valid images detected.\n` +
+        `Total items found: ${totalFound}\n` +
+        `Accepted: 0 (only PNG/JPG)\n\n` +
+        `Tip: Try "Add Files" button, or make sure files are .png/.jpg/.jpeg.`
+      );
+      return;
+    }
+
+    // If already loaded, show modal
+    if (files.length > 0) {
+      showFileActionModal(accepted);
+    } else {
+      handleFiles(accepted, false);
     }
   });
 
   fileInput.addEventListener('change', (e) => {
-    const selected = [...(e.target.files || [])].filter(f => {
-      const type = (f.type || '').toLowerCase();
-      return type === 'image/png' || type === 'image/jpeg' || type === 'image/jpg' ||
-             f.name.toLowerCase().endsWith('.png') ||
-             f.name.toLowerCase().endsWith('.jpg') ||
-             f.name.toLowerCase().endsWith('.jpeg');
-    });
+    const selected = [...(e.target.files || [])].filter(isAcceptedImageFile);
     if (selected.length > 0) {
       if (files.length > 0) showFileActionModal(selected);
       else handleFiles(selected, false);
+    } else {
+      log(`No valid images selected. Please choose PNG/JPG files.`);
     }
     fileInput.value = '';
   });
@@ -990,20 +1041,15 @@
       const existingNames = new Set(files.map(f => f.name));
       const uniqueNewFiles = newFiles.filter(f => !existingNames.has(f.name));
       files = [...files, ...uniqueNewFiles];
-
       uniqueNewFiles.forEach(file => {
-        if (fileSelectionMap.get(file.name) === undefined) fileSelectionMap.set(file.name, true);
-        if (rotationMap.get(file.name) === undefined) setRotation(file.name, 0);
+        if (fileSelectionMap.get(file.name) === undefined) {
+          fileSelectionMap.set(file.name, true);
+        }
       });
     } else {
       files = newFiles;
-
       fileSelectionMap.clear();
-      rotationMap.clear();
-      newFiles.forEach(file => {
-        fileSelectionMap.set(file.name, true);
-        setRotation(file.name, 0);
-      });
+      newFiles.forEach(file => fileSelectionMap.set(file.name, true));
     }
 
     btnZip.disabled = false;
@@ -1014,9 +1060,11 @@
     updateFileInfo();
     updateFileActions();
     updateExportPreview();
-    syncRotationBadge();
 
-    log(`Selected files: ${files.length}\n- ${files.map(f => f.name).join('\n- ')}`);
+    log(
+      `Selected files: ${files.length}\n- ${files.map(f => f.name).join('\n- ')}\n\n` +
+      `If you expected more: check file extensions/types or try Add Files.`
+    );
 
     const variants = getSelectedVariants();
     const preferred = variants.find(v => v.label === lastPreview.variantLabel) || variants[0] || computeVariants().L;
@@ -1087,9 +1135,7 @@
     for (const [x, y] of samplePoints) {
       if (x >= 0 && x < width && y >= 0 && y < height) {
         const idx = (y * width + x) * 4;
-        edgeSamples.push({
-          r: data[idx], g: data[idx + 1], b: data[idx + 2], a: data[idx + 3]
-        });
+        edgeSamples.push({ r: data[idx], g: data[idx + 1], b: data[idx + 2], a: data[idx + 3] });
       }
     }
 
@@ -1167,24 +1213,16 @@
     return { srcC, bbox, objW, objH, originalImg: img, scale: scale };
   }
 
-  function computeFitScale(objW, objH, canvasSize, margin, rotateDeg = 0) {
+  function computeFitScale(objW, objH, canvasSize, margin) {
     const target = canvasSize - 2 * margin;
     if (target <= 0) throw new Error('Margin too large; target area is 0 or less.');
-    const rot = normDeg(rotateDeg);
-    const swap = (rot === 90 || rot === 270);
-    const w = swap ? objH : objW;
-    const h = swap ? objW : objH;
-    return Math.min(target / w, target / h);
+    return Math.min(target / objW, target / objH);
   }
 
-  function composeToCanvas(analysis, canvasSize, margin, scale, align, backgroundColor = null, rotateDeg = 0) {
+  function composeToCanvas(analysis, canvasSize, margin, scale, align, backgroundColor = null) {
     const { srcC, bbox, objW, objH, originalImg, scale: analysisScale } = analysis;
-
-    const rot = normDeg(rotateDeg);
-    const isSwap = (rot === 90 || rot === 270);
-
-    const drawW = (isSwap ? objH : objW) * scale;
-    const drawH = (isSwap ? objW : objH) * scale;
+    const drawW = objW * scale;
+    const drawH = objH * scale;
 
     const outC = document.createElement('canvas');
     outC.width = canvasSize;
@@ -1211,38 +1249,17 @@
       ? { x0: bbox.x0 * (1/analysisScale), y0: bbox.y0 * (1/analysisScale), x1: bbox.x1 * (1/analysisScale), y1: bbox.y1 * (1/analysisScale) }
       : bbox;
 
-    octx.save();
-    octx.translate(dx + drawW/2, dy + drawH/2);
-    octx.rotate(rot * Math.PI / 180);
-
-    const destW = objW * scale;
-    const destH = objH * scale;
-
     if (originalImg && analysisScale === 1) {
-      octx.drawImage(
-        originalImg,
-        bbox.x0, bbox.y0, objW, objH,
-        -destW/2, -destH/2, destW, destH
-      );
+      octx.drawImage(originalImg, bbox.x0, bbox.y0, objW, objH, dx, dy, drawW, drawH);
     } else if (originalImg && analysisScale !== 1) {
-      octx.drawImage(
-        originalImg,
-        sourceBbox.x0, sourceBbox.y0, objW, objH,
-        -destW/2, -destH/2, destW, destH
-      );
+      octx.drawImage(originalImg, sourceBbox.x0, sourceBbox.y0, objW, objH, dx, dy, drawW, drawH);
     } else {
-      octx.drawImage(
-        srcC,
-        bbox.x0, bbox.y0, bbox.x1 - bbox.x0, bbox.y1 - bbox.y0,
-        -destW/2, -destH/2, destW, destH
-      );
+      octx.drawImage(srcC, bbox.x0, bbox.y0, bbox.x1 - bbox.x0, bbox.y1 - bbox.y0, dx, dy, drawW, drawH);
     }
-    octx.restore();
 
     return { outC, dx, dy, drawW, drawH };
   }
 
-  // ---------- Guides + Fit ----------
   function drawMarginGuides(ctx, canvasSize, margin) {
     ctx.save();
     ctx.fillStyle = "rgba(255, 192, 203, 0.35)";
@@ -1325,7 +1342,6 @@
       fileCarouselEl.style.display = 'none';
       fileListSectionEl.style.display = 'none';
     }
-    syncRotationBadge();
   }
 
   function updateFileActions() {
@@ -1345,7 +1361,6 @@
     files.forEach((file, index) => {
       const isSelected = fileSelectionMap.get(file.name) !== false;
       if (fileSelectionMap.get(file.name) === undefined) fileSelectionMap.set(file.name, true);
-      if (rotationMap.get(file.name) === undefined) setRotation(file.name, 0);
 
       const isCurrentFile = index === currentFileIndex;
       const item = document.createElement('div');
@@ -1355,7 +1370,6 @@
       item.innerHTML = `
         <input type="checkbox" data-file-index="${index}" data-file-name="${file.name}" ${isSelected ? 'checked' : ''} style="margin: 0; cursor: pointer;" />
         <span class="file-name" data-file-index="${index}" style="flex: 1; font-size: 12px; color: ${isCurrentFile ? '#1a5a8a' : '#333'}; font-weight: ${isCurrentFile ? '600' : '400'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;">${file.name}</span>
-        <span style="font-size:11px; color:#777; flex-shrink:0;">${getRotation(file.name)}°</span>
       `;
 
       item.addEventListener('dragstart', (e) => {
@@ -1387,7 +1401,6 @@
           currentFileIndex = fileIndex;
           updateCarouselInfo();
           updateFileList();
-          syncRotationBadge();
 
           const variants = getSelectedVariants();
           const preferred = variants.find(v => v.label === lastPreview.variantLabel) || variants[0] || computeVariants().L;
@@ -1432,11 +1445,9 @@
       selectedFileListEl.classList.add('drag-over');
       queuedFileListEl.classList.remove('drag-over');
     });
-
     selectedFileListEl.addEventListener('dragleave', (e) => {
       if (!selectedFileListEl.contains(e.relatedTarget)) selectedFileListEl.classList.remove('drag-over');
     });
-
     selectedFileListEl.addEventListener('drop', (e) => {
       e.preventDefault();
       selectedFileListEl.classList.remove('drag-over');
@@ -1454,11 +1465,9 @@
       queuedFileListEl.classList.add('drag-over');
       selectedFileListEl.classList.remove('drag-over');
     });
-
     queuedFileListEl.addEventListener('dragleave', (e) => {
       if (!queuedFileListEl.contains(e.relatedTarget)) queuedFileListEl.classList.remove('drag-over');
     });
-
     queuedFileListEl.addEventListener('drop', (e) => {
       e.preventDefault();
       queuedFileListEl.classList.remove('drag-over');
@@ -1479,16 +1488,10 @@
     const exportPreviewEl = document.getElementById('exportPreview');
     const exportPreviewContentEl = document.getElementById('exportPreviewContent');
 
-    if (!files.length) {
-      exportPreviewEl.style.display = 'none';
-      return;
-    }
+    if (!files.length) { exportPreviewEl.style.display = 'none'; return; }
 
     const variants = getSelectedVariants();
-    if (!variants.length) {
-      exportPreviewEl.style.display = 'none';
-      return;
-    }
+    if (!variants.length) { exportPreviewEl.style.display = 'none'; return; }
 
     exportPreviewEl.style.display = 'block';
 
@@ -1551,7 +1554,6 @@
 
   function updateCarouselInfo() {
     if (files.length === 0) return;
-
     if (currentFileIndex < 0 || currentFileIndex >= files.length) currentFileIndex = 0;
 
     currentFileNameEl.textContent = files[currentFileIndex].name;
@@ -1562,8 +1564,6 @@
     btnNextFile.disabled = currentFileIndex === files.length - 1;
 
     lastPreview.file = files[currentFileIndex];
-
-    syncRotationBadge();
   }
 
   function navigateToFile(direction) {
@@ -1579,12 +1579,10 @@
     lastPreview.file = files[currentFileIndex];
     updateCarouselInfo();
     updateFileList();
-    syncRotationBadge();
 
     renderPreview(files[currentFileIndex], preferred).catch(err => log(`Preview error: ${err.message}`));
   }
 
-  // ---------- Series scale reference ----------
   async function computeReferenceScaleForVariant(files, variant, alphaThreshold, forPreview = false) {
     const cacheKey = `${files.map(f => f.name).join(',')}_${variant.size}_${variant.margin}_${alphaThreshold}_${forPreview}`;
     if (seriesScaleCache.has(cacheKey)) return seriesScaleCache.get(cacheKey);
@@ -1595,9 +1593,7 @@
     const targetSize = forPreview ? PREVIEW_SIZE : variant.size;
     const targetMargin = forPreview ? Math.round(variant.margin * (PREVIEW_SIZE / variant.size)) : variant.margin;
 
-    const analyses = await Promise.all(
-      files.map(f => getCachedAnalysis(f, alphaThreshold, forPreview))
-    );
+    const analyses = await Promise.all(files.map(f => getCachedAnalysis(f, alphaThreshold, forPreview)));
 
     for (let i = 0; i < files.length; i++) {
       const analysis = analyses[i];
@@ -1611,18 +1607,12 @@
 
     if (!ref) throw new Error('Reference (largest product) not found. Check alpha/threshold.');
 
-    // NOTE: series scale assumes same rotation behavior per-file;
-    // we reference the largest product's OWN rotation for ref scale.
-    const refRot = getRotation(ref.fileName);
-    const refScale = computeFitScale(ref.analysis.objW, ref.analysis.objH, targetSize, targetMargin, refRot);
-
+    const refScale = computeFitScale(ref.analysis.objW, ref.analysis.objH, targetSize, targetMargin);
     const result = { refScale, refName: ref.fileName };
-
     seriesScaleCache.set(cacheKey, result);
     return result;
   }
 
-  // ---------- Preview render ----------
   async function renderPreview(file, variant) {
     const alphaThreshold = Number(alphaThEl.value);
     const align = state.align;
@@ -1640,8 +1630,6 @@
     const analysis = await getCachedAnalysis(file, alphaThreshold, true);
     if (!analysis) throw new Error('Object not detected. Try adjusting alpha threshold.');
 
-    const rotateDeg = getRotation(file.name);
-
     let baseScale;
     let refInfo = "";
     if (seriesScale && files.length > 1) {
@@ -1649,14 +1637,12 @@
       baseScale = ref.refScale;
       refInfo = `Series ref: ${ref.refName}`;
     } else {
-      baseScale = computeFitScale(analysis.objW, analysis.objH, previewSize, previewMargin, rotateDeg);
+      baseScale = computeFitScale(analysis.objW, analysis.objH, previewSize, previewMargin);
     }
 
     const finalScale = baseScale * productScale;
 
-    const { outC } = composeToCanvas(
-      analysis, previewSize, previewMargin, finalScale, align, null, rotateDeg
-    );
+    const { outC } = composeToCanvas(analysis, previewSize, previewMargin, finalScale, align, null);
 
     pctx.clearRect(0, 0, preview.width, preview.height);
     pctx.drawImage(outC, 0, 0);
@@ -1665,23 +1651,17 @@
       drawMarginGuides(pctx, previewSize, previewMargin);
     }
 
-    // Fit calculation at actual output size (rotation-aware)
     let actualBaseScale;
     if (seriesScale && files.length > 1) {
       const ref = await computeReferenceScaleForVariant(files, variant, alphaThreshold, false);
       actualBaseScale = ref.refScale;
     } else {
-      actualBaseScale = computeFitScale(analysis.objW, analysis.objH, variant.size, variant.margin, rotateDeg);
+      actualBaseScale = computeFitScale(analysis.objW, analysis.objH, variant.size, variant.margin);
     }
-
     const actualFinalScale = actualBaseScale * productScale;
 
-    const rot = normDeg(rotateDeg);
-    const isSwap = (rot === 90 || rot === 270);
-
-    const actualDrawW = (isSwap ? analysis.objH : analysis.objW) * actualFinalScale;
-    const actualDrawH = (isSwap ? analysis.objW : analysis.objH) * actualFinalScale;
-
+    const actualDrawW = analysis.objW * actualFinalScale;
+    const actualDrawH = analysis.objH * actualFinalScale;
     const actualTarget = variant.size - 2 * variant.margin;
     const actualDx = variant.margin + (actualTarget - actualDrawW) / 2;
     const actualDy = (align === 'bottom')
@@ -1700,7 +1680,6 @@
     previewMetaEl.innerHTML =
       `<b>Variant</b>: ${variant.label} (Canvas ${variant.size}px · Margin ${variant.margin}px)<br/>` +
       `<b>Product Scale</b>: x${productScale.toFixed(2)}<br/>` +
-      `<b>Rotation</b>: ${rotateDeg}°<br/>` +
       `<b>Alignment</b>: ${align === 'bottom' ? 'Bottom' : 'Center'}<br/>` +
       `<b>Preview Mode</b>: ${state.previewMode === 'ruler' ? 'Ruler' : 'Clean'}<br/>` +
       `<b>Preview Resolution</b>: ${previewSize}px (optimized for speed)<br/>` +
@@ -1710,15 +1689,9 @@
     lastPreview.variantLabel = variant.label;
 
     if (files.length > 1) updateCarouselInfo();
-
-    syncRotationBadge();
   }
 
-  // ---------- Export helpers ----------
-  function getExportFormat() {
-    return formatJPGEl.checked ? 'jpg' : 'png';
-  }
-
+  function getExportFormat() { return formatJPGEl.checked ? 'jpg' : 'png'; }
   function getExportBackground() {
     if (bgBlackEl.checked) return 'black';
     if (bgWhiteEl.checked) return 'white';
@@ -1746,7 +1719,6 @@
       const quality = format === 'jpg' ? 0.95 : undefined;
       return new Promise((resolve) => tempCanvas.toBlob((blob) => resolve(blob), mimeType, quality));
     }
-
     return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
   }
 
@@ -1800,8 +1772,7 @@
     return fileTypeXEl.checked ? 'X' : 'S';
   }
 
-  // ✅ Rotation-aware: render an image to a square canvas (fit, then rotate around center)
-  function renderImageToSquareCanvas(img, targetSize, rotateDeg = 0) {
+  function resizeImageToSize(img, targetSize) {
     const canvas = document.createElement('canvas');
     canvas.width = targetSize;
     canvas.height = targetSize;
@@ -1809,34 +1780,14 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
+    const scale = Math.min(targetSize / img.width, targetSize / img.height);
+    const scaledWidth = img.width * scale;
+    const scaledHeight = img.height * scale;
+    const x = (targetSize - scaledWidth) / 2;
+    const y = (targetSize - scaledHeight) / 2;
+
     ctx.clearRect(0, 0, targetSize, targetSize);
-
-    const rot = normDeg(rotateDeg);
-    const swap = (rot === 90 || rot === 270);
-
-    const srcW = img.width;
-    const srcH = img.height;
-
-    const fitW = swap ? srcH : srcW;
-    const fitH = swap ? srcW : srcH;
-
-    const scale = Math.min(targetSize / fitW, targetSize / fitH);
-    const drawW = fitW * scale;
-    const drawH = fitH * scale;
-
-    const cx = targetSize / 2;
-    const cy = targetSize / 2;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rot * Math.PI / 180);
-
-    // When rotated, draw original image centered; dimensions use original (srcW/srcH) scaled.
-    const destW = srcW * scale;
-    const destH = srcH * scale;
-
-    ctx.drawImage(img, -destW/2, -destH/2, destW, destH);
-    ctx.restore();
+    ctx.drawImage(img, x, y, scaledWidth, scaledHeight);
 
     return canvas;
   }
@@ -1894,17 +1845,14 @@
           if (!analysis) { summary += `SKIP: ${f.name} (object not detected)\n`; continue; }
 
           const base = safeBaseName(f.name);
-          const rotateDeg = getRotation(f.name);
-
-          const baseScale = seriesScale ? refScale : computeFitScale(analysis.objW, analysis.objH, v.size, v.margin, rotateDeg);
+          const baseScale = seriesScale ? refScale : computeFitScale(analysis.objW, analysis.objH, v.size, v.margin);
           const finalScale = baseScale * tweak;
-
-          const { outC } = composeToCanvas(analysis, v.size, v.margin, finalScale, align, exportBg, rotateDeg);
+          const { outC } = composeToCanvas(analysis, v.size, v.margin, finalScale, align, exportBg);
           const blob = await canvasToBlob(outC, exportFormat, exportBg);
 
           const ext = exportFormat === 'jpg' ? 'jpg' : 'png';
-          downloadBlob(blob, `${base}_${v.label}_${v.size}x${v.size}_M${v.margin}_R${rotateDeg}.${ext}`);
-          summary += `OK: ${f.name} → ${v.label} (rot=${rotateDeg})\n`;
+          downloadBlob(blob, `${base}_${v.label}_${v.size}x${v.size}_M${v.margin}.${ext}`);
+          summary += `OK: ${f.name} → ${v.label}\n`;
         }
         summary += `\n`;
       }
@@ -1975,11 +1923,9 @@
       let doneCount = 0;
       let totalCount = 0;
 
-      // Current/Raw (rotation-aware, resized to 4000 square)
       for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
         const f = selectedFiles[fileIndex];
         const baseName = safeBaseName(f.name);
-        const rotateDeg = getRotation(f.name);
 
         for (const view of selectedViews) {
           const ext = exportFormat === 'jpg' ? 'jpg' : 'png';
@@ -1997,17 +1943,15 @@
             reader.readAsDataURL(f);
           });
 
-          const resizedCanvas = renderImageToSquareCanvas(img, 4000, rotateDeg);
+          const resizedCanvas = resizeImageToSize(img, 4000);
           const blob = await canvasToBlob(resizedCanvas, exportFormat, exportBg);
           const arrayBuf = await blob.arrayBuffer();
           rawFolder.file(rawFileName, arrayBuf);
-
           totalCount++;
-          summary += `Raw: ${f.name} → ${rawFileName} (4000px, rot=${rotateDeg})\n`;
+          summary += `Raw: ${f.name} → ${rawFileName} (resized to 4000px)\n`;
         }
       }
 
-      // Current/Master (variants)
       for (const v of variants) {
         let refScale = null;
         let refName = null;
@@ -2028,7 +1972,6 @@
         for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
           const f = selectedFiles[fileIndex];
           const baseName = safeBaseName(f.name);
-          const rotateDeg = getRotation(f.name);
 
           for (const view of selectedViews) {
             const analysis = await getCachedAnalysis(f, alphaThreshold, false);
@@ -2038,10 +1981,10 @@
               continue;
             }
 
-            const baseScale = seriesScale ? refScale : computeFitScale(analysis.objW, analysis.objH, v.size, v.margin, rotateDeg);
+            const baseScale = seriesScale ? refScale : computeFitScale(analysis.objW, analysis.objH, v.size, v.margin);
             const finalScale = baseScale * tweak;
 
-            const { outC } = composeToCanvas(analysis, v.size, v.margin, finalScale, align, exportBg, rotateDeg);
+            const { outC } = composeToCanvas(analysis, v.size, v.margin, finalScale, align, exportBg);
             const blob = await canvasToBlob(outC, exportFormat, exportBg);
             const arrayBuf = await blob.arrayBuffer();
 
@@ -2056,11 +1999,9 @@
         }
       }
 
-      // History/Raw (rotation-aware, resized to 4000 square)
       for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
         const f = selectedFiles[fileIndex];
         const baseName = safeBaseName(f.name);
-        const rotateDeg = getRotation(f.name);
 
         for (const view of selectedViews) {
           const ext = exportFormat === 'jpg' ? 'jpg' : 'png';
@@ -2078,13 +2019,12 @@
             reader.readAsDataURL(f);
           });
 
-          const resizedCanvas = renderImageToSquareCanvas(img, 4000, rotateDeg);
+          const resizedCanvas = resizeImageToSize(img, 4000);
           const blob = await canvasToBlob(resizedCanvas, exportFormat, exportBg);
           const arrayBuf = await blob.arrayBuffer();
           historyRawFolder.file(historyFileName, arrayBuf);
-
           totalCount++;
-          summary += `History: ${f.name} → ${historyFileName} (4000px, rot=${rotateDeg})\n`;
+          summary += `History: ${f.name} → ${historyFileName} (resized to 4000px)\n`;
         }
       }
 
@@ -2100,18 +2040,18 @@
     }
   });
 
-  // ---------- Re-render ----------
   async function rerenderIfPossible() {
     refreshVariationPills();
     renderFinalSizeCards();
     updateFileInfo();
     updateFileActions();
     updateExportPreview();
-    syncRotationBadge();
 
     const variants = getSelectedVariants();
-    if (!variants.length) { renderEmptyPreview(); return; }
-    if (!files.length) { renderEmptyPreview(); return; }
+    if (!variants.length || !files.length) {
+      renderEmptyPreview();
+      return;
+    }
 
     const currentVariant = variants.find(v => v.label === (lastPreview.variantLabel || 'L')) || variants[0];
     const alphaThreshold = Number(alphaThEl.value);
@@ -2126,10 +2066,12 @@
       previewFile = files[currentFileIndex];
     }
 
-    if (!previewFile) { renderEmptyPreview(); return; }
+    if (!previewFile) {
+      renderEmptyPreview();
+      return;
+    }
 
     lastPreview.file = previewFile;
-
     if (files.length > 1) updateCarouselInfo();
 
     try {
@@ -2164,10 +2106,8 @@
     fitBadgeEl.textContent = '—';
     fitBadgeEl.className = 'badge nofit';
     previewMetaEl.innerHTML = `<b>No files loaded</b><br/>Upload images to see preview.`;
-    syncRotationBadge();
   }
 
-  // ---------- iOS toggle behaviors ----------
   function syncAlignToggleUI() {
     const isCenter = (state.align === 'center');
     if (isCenter) alignToggleEl.classList.add('on');
@@ -2221,7 +2161,6 @@
     });
   });
 
-  // Export format and background options
   function syncBackgroundOptions() {
     const isJPG = formatJPGEl.checked;
     bgTransparentEl.disabled = isJPG;
@@ -2277,12 +2216,9 @@
     btnSingle.disabled = true;
     analysisCache.clear();
     seriesScaleCache.clear();
-    fileSelectionMap.clear();
-    rotationMap.clear();
     updateFileInfo();
     updateFileActions();
     updateExportPreview();
-    syncRotationBadge();
     log('Files reset.');
   });
 
@@ -2309,7 +2245,16 @@
     if (e.target === fileActionModal) hideFileActionModal();
   });
 
-  // File selection buttons
+  refreshVariationPills();
+  renderFinalSizeCards();
+  seriesScaleEl.checked = false;
+  updateFileActions();
+
+  state.align = 'bottom';
+  state.previewMode = 'ruler';
+  syncAlignToggleUI();
+  syncPreviewToggleUI();
+
   btnSelectAll.addEventListener('click', () => {
     files.forEach(file => fileSelectionMap.set(file.name, true));
     updateFileList();
@@ -2321,45 +2266,6 @@
     updateFileList();
     updateExportPreview();
   });
-
-  // ✅ Rotation buttons (Setup)
-  btnRotateLeftSetup.addEventListener('click', () => {
-    const f = getCurrentTargetFile();
-    if (!f) return;
-    setRotation(f.name, getRotation(f.name) - 90);
-    updateFileList();
-    syncRotationBadge();
-    rerenderIfPossible();
-  });
-
-  btnRotateRightSetup.addEventListener('click', () => {
-    const f = getCurrentTargetFile();
-    if (!f) return;
-    setRotation(f.name, getRotation(f.name) + 90);
-    updateFileList();
-    syncRotationBadge();
-    rerenderIfPossible();
-  });
-
-  btnRotateResetSetup.addEventListener('click', () => {
-    const f = getCurrentTargetFile();
-    if (!f) return;
-    setRotation(f.name, 0);
-    updateFileList();
-    syncRotationBadge();
-    rerenderIfPossible();
-  });
-
-  // Initial sync
-  refreshVariationPills();
-  renderFinalSizeCards();
-  seriesScaleEl.checked = false;
-  updateFileActions();
-
-  state.align = 'bottom';
-  state.previewMode = 'ruler';
-  syncAlignToggleUI();
-  syncPreviewToggleUI();
 
   updateExportPreview();
   rerenderIfPossible();
