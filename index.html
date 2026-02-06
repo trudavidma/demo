@@ -1,0 +1,2433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TruAbutment Item Image Generator</title>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #f8f9fa;
+      color: #1a1a1a;
+    }
+    h1 {
+      font-size: 18px;
+      font-weight: 800;
+      margin: 0 0 18px 0;
+      letter-spacing: -0.01em;
+    }
+
+    /* Layout: 1) Setup | 2) Preview | 3) Variations | 4) Export - 4 columns */
+    .layout {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+      align-items: stretch;
+    }
+    @media (max-width: 1600px) {
+      .layout { grid-template-columns: 1fr 1fr; }
+      .layout > .card:nth-child(3),
+      .layout > .card:nth-child(4) { grid-column: span 1; }
+    }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .card {
+      border: 1px solid #e0e1e2;
+      border-radius: 12px;
+      padding: 20px;
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      transition: all 0.2s;
+    }
+    .card:hover {
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      border-color: #d4d5d6;
+    }
+    .card h2 {
+      margin: 0 0 14px 0;
+      font-size: 14px;
+      font-weight: 900;
+      color: #1a1a1a;
+    }
+
+    .drop {
+      border: 2px dashed #c8c9ca;
+      border-radius: 10px;
+      padding: 28px 18px;
+      text-align: center;
+      color: #666;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: linear-gradient(to bottom, #fafbfc, #f8f9fa);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .drop:hover {
+      border-color: #8a8b8c;
+      background: linear-gradient(to bottom, #f5f6f7, #f3f4f5);
+      color: #444;
+    }
+    .drop.dragover {
+      border-color: #4a90e2;
+      color: #4a90e2;
+      background: linear-gradient(to bottom, #f0f7ff, #e8f2ff);
+    }
+
+    label {
+      display: block;
+      margin-top: 14px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #2a2a2a;
+      letter-spacing: -0.01em;
+    }
+    .muted {
+      color: #666;
+      font-size: 11px;
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+    
+    #selectedFileList.drag-over,
+    #queuedFileList.drag-over {
+      border-color: #4a90e2 !important;
+      background: #e8f4fd !important;
+      border-width: 2px !important;
+      border-style: dashed !important;
+    }
+    input[type="number"], input[type="text"] {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 13px;
+      transition: all 0.2s;
+      background: #fff;
+    }
+    input[type="number"]:focus, input[type="text"]:focus {
+      outline: none;
+      border-color: #4a90e2;
+      box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.1);
+    }
+
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .sep { height: 1px; background: #e8e8e8; margin: 18px 0; border: none; }
+
+    /* Range */
+    input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+      height: 6px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: linear-gradient(to right, #e0e1e2, #d8d9da);
+      border-radius: 3px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: linear-gradient(to bottom, #5ba0f2, #4a90e2);
+      cursor: pointer;
+      box-shadow: 0 2px 4px rgba(74, 144, 226, 0.3);
+      transition: all 0.2s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.1); }
+
+    .slider-controls {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 10px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .slider-value {
+      font-size: 13px;
+      font-weight: 900;
+      color: #2a2a2a;
+      min-width: 56px;
+      text-align: right;
+    }
+
+    button {
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid #e0e0e0;
+      background: #fff;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 900;
+      transition: all 0.2s;
+      color: #2a2a2a;
+    }
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.10);
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; background: #f5f5f5; }
+
+    /* Filled buttons */
+    .btn-primary {
+      background: linear-gradient(to bottom, #5ba0f2, #4a90e2);
+      color: #fff;
+      border: 1px solid rgba(0,0,0,0.05);
+    }
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 6px 16px rgba(74,144,226,0.25);
+    }
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      background: linear-gradient(to bottom, #d0d0d0, #b0b0b0);
+    }
+    .btn-success {
+      background: linear-gradient(to bottom, #39c46a, #2ea85b);
+      color: #fff;
+      border: 1px solid rgba(0,0,0,0.05);
+    }
+    .btn-success:hover:not(:disabled) {
+      box-shadow: 0 6px 16px rgba(46,168,91,0.20);
+    }
+
+    /* Preview layout */
+    .preview-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+    .canvas-shell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(to bottom, #fafbfc, #f8f9fa);
+      border-radius: 10px;
+      padding: 18px;
+      border: 1px solid #e8e9ea;
+      flex-shrink: 0;
+      position: relative;
+    }
+    canvas {
+      width: 100%;
+      max-width: 520px;
+      aspect-ratio: 1;
+      border: 1px solid #e8e8e8;
+      border-radius: 0;
+      background: #fafafa;
+      position: relative;
+      z-index: 1;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid #d8d9da;
+      font-size: 12px;
+      font-weight: 900;
+      background: linear-gradient(to bottom, #fff, #fafbfc);
+    }
+    .badge.fit {
+      border-color: #4caf50;
+      background: linear-gradient(to bottom, #f1f8f4, #e8f5e9);
+      color: #2e7d32;
+    }
+    .badge.nofit {
+      border-color: #ff9800;
+      background: linear-gradient(to bottom, #fff8f0, #fff3e0);
+      color: #e65100;
+    }
+
+    .size-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .size-card {
+      border: 1px solid #e6e7ea;
+      border-radius: 12px;
+      padding: 12px;
+      background: linear-gradient(to bottom, #ffffff, #fafbfc);
+    }
+    .size-card .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .size-card .label {
+      font-weight: 950;
+      font-size: 12px;
+      letter-spacing: -0.01em;
+    }
+    .size-card .px {
+      font-weight: 950;
+      font-size: 13px;
+      color: #111;
+    }
+    .size-card .sub {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #666;
+      line-height: 1.45;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      background: #f8f9fa;
+      border: 1px solid #e8e8e8;
+      border-radius: 10px;
+      padding: 14px;
+      white-space: pre-wrap;
+      max-height: 520px;
+      overflow-y: auto;
+      color: #333;
+      line-height: 1.55;
+    }
+    .kv {
+      font-size: 12px;
+      color: #555;
+      line-height: 1.6;
+    }
+    .kv b { color: #1a1a1a; font-weight: 900; }
+
+    /* Variation checkboxes */
+    .var-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid #d8d9da;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+      background: linear-gradient(to bottom, #fff, #fafbfc);
+      user-select: none;
+      line-height: 1;
+    }
+    .pill input[type="checkbox"]{
+      margin: 0;
+      width: 16px;
+      height: 16px;
+      accent-color: #4a90e2;
+      flex-shrink: 0;
+    }
+    .pill.checked {
+      border-color: #4a90e2;
+      background: #f0f7ff;
+    }
+
+    /* =========================================================
+       ✅ iOS ONE-WIDE TOGGLE (single bar + left/right labels)
+       - used for Alignment + Preview Mode
+    ========================================================== */
+    .ios-wide-toggle {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 12px;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .ios-wide-toggle .side {
+      font-size: 12px;
+      font-weight: 900;
+      color: #2a2a2a;
+      text-align: center;
+      opacity: 0.35;
+      user-select: none;
+      transition: opacity 0.2s ease;
+    }
+    .ios-wide-toggle[data-value="left"] .side.left {
+      opacity: 1;
+      color: #1a1a1a;
+    }
+    .ios-wide-toggle[data-value="right"] .side.right {
+      opacity: 1;
+      color: #1a1a1a;
+    }
+
+    .ios-switch {
+      width: 51px;
+      height: 31px;
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      user-select: none;
+      background: linear-gradient(to bottom, #5ba0f2, #4a90e2);
+      border: 1px solid #4a90e2;
+      overflow: hidden;
+      box-shadow:
+        inset 0 1px 1px rgba(255,255,255,0.3),
+        inset 0 -1px 1px rgba(0,0,0,0.1);
+      flex-shrink: 0;
+    }
+    .ios-switch .fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(to bottom, #5ba0f2, #4a90e2);
+      opacity: 1;
+      transition: opacity .18s ease;
+    }
+
+    .ios-switch .thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 27px;
+      height: 27px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow:
+        0 2px 4px rgba(0,0,0,0.18),
+        inset 0 1px 0 rgba(255,255,255,0.8);
+      transition: transform .22s cubic-bezier(.2,.8,.2,1);
+    }
+    .ios-switch.on .thumb {
+      transform: translateX(22px); /* 켜짐 상태: 오른쪽 */
+    }
+    /* 그리드 토글만 오프 시 컬러 비활성화 */
+    #previewToggle:not(.on) {
+      opacity: 0.5;
+    }
+    #previewToggle:not(.on) .fill {
+      opacity: 0.5;
+    }
+
+    /* Make it feel wide/drag-friendly */
+    .ios-switch::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      border-radius:999px;
+      pointer-events:none;
+      box-shadow: 0 0 0 0 rgba(74,144,226,0.0);
+      transition: box-shadow .15s ease;
+    }
+    .ios-switch:active::after{
+      box-shadow: 0 0 0 4px rgba(74,144,226,0.12);
+    }
+  </style>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
+          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+</head>
+
+<body>
+  <h1>TruAbutment Item Image Generator</h1>
+
+  <div class="layout">
+    <!-- 1) Image Setup -->
+    <div class="card">
+      <h2>1) Image Setup</h2>
+
+      <div id="drop" class="drop">
+        Drag & drop PNG or JPG files<br/>
+        or click to select
+        <input id="file" type="file" accept="image/png,image/jpeg,image/jpg,.png,.jpg,.jpeg" multiple hidden />
+      </div>
+
+      <div id="fileActions" style="display: flex; margin-top: 12px; gap: 8px;">
+        <button id="btnAddFiles" class="btn-primary" style="flex: 1; padding: 8px 14px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 6px;">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M7 3V11M3 7H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span>Add Files</span>
+        </button>
+        <button id="btnResetFiles" class="btn-primary" style="flex: 1; padding: 8px 14px; font-size: 12px; background: linear-gradient(to bottom, #f5a623, #e8961e); display: flex; align-items: center; justify-content: center; gap: 6px;">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2.5 7C2.5 4.5 4.5 2.5 7 2.5C9.5 2.5 11.5 4.5 11.5 7C11.5 9.5 9.5 11.5 7 11.5C4.5 11.5 2.5 9.5 2.5 7Z" stroke="currentColor" stroke-width="1.2" fill="none"/>
+            <path d="M5 7L7 5L9 7M7 5V9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Reset</span>
+        </button>
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="row2">
+        <div>
+          <label>Base Canvas (L) px</label>
+          <input id="baseCanvas" type="number" value="4000" min="256" step="1" />
+          <div class="muted">Canvas size for L</div>
+        </div>
+
+        <div>
+          <label>Base Margin (L) px</label>
+          <input id="baseMargin" type="number" value="500" min="0" step="1" />
+          <div class="muted">Margin for L (all sides)</div>
+        </div>
+      </div>
+
+      <label>Alpha Threshold (0–255)</label>
+      <input id="alphaTh" type="number" value="1" min="0" max="255" step="1" />
+      <div class="muted">
+        Used to detect the product area by alpha (transparency) or RGB values. Black/white backgrounds are automatically excluded. If semi-transparent edges are heavy, try 5–20.
+      </div>
+
+      <div class="sep"></div>
+
+      <label>Alignment</label>
+      <!-- ✅ NEW: Single wide iOS toggle with left/right labels -->
+      <div id="alignWide" class="ios-wide-toggle" data-value="left" style="margin-top:10px;">
+        <div class="side left" style="display: flex; align-items: center; justify-content: center; gap: 6px;">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="12" height="12" stroke="#000" stroke-width="1.5" fill="none"/>
+            <line x1="2" y1="14" x2="14" y2="14" stroke="#e91e63" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span>Bottom Align</span>
+        </div>
+        <div id="alignToggle" class="ios-switch">
+          <div class="fill"></div>
+          <div class="thumb"></div>
+        </div>
+        <div class="side right" style="display: flex; align-items: center; justify-content: center; gap: 6px;">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="12" height="12" stroke="#000" stroke-width="1.5" fill="none"/>
+            <line x1="2" y1="8" x2="14" y2="8" stroke="#e91e63" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span>Center Align</span>
+        </div>
+      </div>
+      <div class="muted">Bottom aligns to the bottom margin line; center aligns within the margin box.</div>
+
+      <div class="sep"></div>
+
+      <label>Scale Mode</label>
+      <div style="margin-top:10px;">
+        <label class="pill" style="width: fit-content; justify-content: flex-start;">
+          <input id="seriesScale" type="checkbox" />
+          <span style="display: flex; align-items: center; gap: 6px;">
+            Series Scale
+            <svg width="20" height="16" viewBox="0 0 20 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- 막대 1: 가장 짧은 것 -->
+              <rect x="1" y="12" width="3" height="3" fill="#000"/>
+              <line x1="0" y1="12" x2="4" y2="12" stroke="#e91e63" stroke-width="2.5" stroke-linecap="round"/>
+              <!-- 막대 2: 중간 길이 -->
+              <rect x="6" y="9" width="3" height="6" fill="#000"/>
+              <line x1="5" y1="9" x2="9" y2="9" stroke="#e91e63" stroke-width="2.5" stroke-linecap="round"/>
+              <!-- 막대 3: 가장 긴 것 -->
+              <rect x="11" y="4" width="3" height="11" fill="#000"/>
+              <line x1="10" y1="4" x2="14" y2="4" stroke="#e91e63" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          </span>
+        </label>
+      </div>
+      <div class="muted" style="margin-top:8px;">
+        Default: Fit Each (each image scales to fit the margin box individually).<br/>
+        Series Scale: Only the largest product fits the margin box exactly; others maintain the same scale.
+      </div>
+
+      <div class="sep"></div>
+
+      <label>Product Scale</label>
+      <div class="slider-controls">
+        <input id="productScale" type="range" min="0.10" max="3.00" step="0.01" value="1.00" />
+        <span class="slider-value"><span id="productScaleVal">1.00</span>x</span>
+        <button id="btnFit" class="btn-primary" style="padding:8px 14px; font-size:12px;">Fit Image</button>
+      </div>
+      <div class="muted">Scales the product only (applies to exports too). Range: 0.10x - 3.00x</div>
+    </div>
+
+    <!-- 2) Preview -->
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <h2 style="margin: 0;">2) Preview</h2>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <div id="fitBadge" class="badge nofit" style="margin: 0;">—</div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 13px; color: #2a2a2a;">Grid</span>
+            <div id="previewToggle" class="ios-switch on">
+              <div class="fill"></div>
+              <div class="thumb"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="preview-wrap">
+        <div class="canvas-shell">
+          <canvas id="preview" width="4000" height="4000"></canvas>
+        </div>
+
+        <div style="flex: 1;">
+          <!-- File Carousel Navigation -->
+          <div id="fileCarousel" style="display: none; margin-bottom: 16px;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+              <button id="btnPrevFile" class="btn-primary" style="padding: 8px 14px; font-size: 12px; flex-shrink: 0;">← Prev</button>
+              <div style="flex: 1; text-align: center;">
+                <div id="currentFileName" style="font-size: 13px; font-weight: 600; color: #2a2a2a; word-break: break-all;"></div>
+                <div style="font-size: 11px; color: #666; margin-top: 4px;">
+                  <span id="currentFileIndex">0</span> / <span id="totalFileCount">0</span>
+                </div>
+              </div>
+              <button id="btnNextFile" class="btn-primary" style="padding: 8px 14px; font-size: 12px; flex-shrink: 0;">Next →</button>
+            </div>
+          </div>
+
+          <div id="fileListSection" style="display: none; margin-top: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <label style="margin: 0;">File Selection</label>
+              <div style="display: flex; gap: 8px;">
+                <button id="btnSelectAll" class="btn-primary" style="padding: 6px 12px; font-size: 11px;">Select All</button>
+                <button id="btnDeselectAll" class="btn-primary" style="padding: 6px 12px; font-size: 11px;">Deselect All</button>
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px;">
+              <!-- Selected Files (Left) -->
+              <div>
+                <div style="font-size: 11px; font-weight: 600; color: #2a2a2a; margin-bottom: 6px;">
+                  Selected Files (<span id="selectedCount">0</span>)
+                </div>
+                <div id="selectedFileList" style="max-height: 200px; overflow-y: auto; border: 1px solid #4a90e2; border-radius: 8px; padding: 8px; background: #f0f7ff; min-height: 40px;">
+                  <!-- Selected file items will be inserted here -->
+                </div>
+                <div class="muted" style="margin-top: 6px; font-size: 11px;">Files to export now</div>
+              </div>
+              
+              <!-- Queued Files (Right) -->
+              <div>
+                <div style="font-size: 11px; font-weight: 600; color: #2a2a2a; margin-bottom: 6px;">
+                  Queued Files (<span id="queuedCount">0</span>)
+                </div>
+                <div id="queuedFileList" style="max-height: 200px; overflow-y: auto; border: 1px solid #e8e9ea; border-radius: 8px; padding: 8px; background: #fafbfc;">
+                  <!-- Queued file items will be inserted here -->
+                </div>
+                <div class="muted" style="margin-top: 6px; font-size: 11px;">Files for next export</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sep"></div>
+
+          <div class="kv" id="previewMeta"></div>
+          <div class="muted">Preview is downscaled; exported PNGs are full resolution.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3) Variation Setup -->
+    <div class="card">
+      <h2>3) Variation Setup</h2>
+
+      <div class="row2">
+        <div>
+          <label>M Size (px)</label>
+          <input id="mSize" type="number" value="2000" min="256" step="1" />
+          <div class="muted">Canvas size for M</div>
+        </div>
+        <div>
+          <label>S Size (px)</label>
+          <input id="sSize" type="number" value="800" min="256" step="1" />
+          <div class="muted">Canvas size for S</div>
+        </div>
+      </div>
+
+      <label style="margin-top:16px;">Final Output Sizes</label>
+      <div class="size-grid" id="sizeGrid"></div>
+    </div>
+
+    <!-- 4) Export -->
+    <div class="card">
+      <h2>4) Export</h2>
+
+      <label>View Types <span style="color: #e74c3c;">*</span></label>
+      <div class="var-row" id="viewRow" style="margin-top:10px;">
+        <label class="pill"><input id="viewPER" type="checkbox" /> PER</label>
+        <label class="pill checked"><input id="viewFRO" type="checkbox" checked /> FRO</label>
+        <label class="pill"><input id="viewTOP" type="checkbox" /> TOP</label>
+      </div>
+      <div class="muted" style="margin-top: 6px;">Select view types to export (required). Files will be filtered by view type.</div>
+
+      <div class="sep" style="margin-top: 20px;"></div>
+
+      <label>File Type <span style="color: #e74c3c;">*</span></label>
+      <div class="var-row" id="fileTypeRow" style="margin-top:10px;">
+        <label class="pill checked"><input id="fileTypeS" type="radio" name="fileType" value="S" checked /> S (Standard)</label>
+        <label class="pill"><input id="fileTypeX" type="radio" name="fileType" value="X" /> X (Non-Standard)</label>
+      </div>
+      <div class="muted" style="margin-top: 6px;">Select file type for export filenames (required).</div>
+
+      <div class="sep" style="margin-top: 20px;"></div>
+
+      <label>Output Format</label>
+      <div class="var-row" id="formatRow" style="margin-top:10px;">
+        <label class="pill checked"><input id="formatPNG" type="radio" name="exportFormat" value="png" checked /> PNG</label>
+        <label class="pill"><input id="formatJPG" type="radio" name="exportFormat" value="jpg" /> JPG</label>
+      </div>
+
+      <div class="sep" style="margin-top: 20px;"></div>
+
+      <label>Background</label>
+      <div class="var-row" id="bgRow" style="margin-top:10px;">
+        <label class="pill checked"><input id="bgTransparent" type="radio" name="exportBg" value="transparent" checked /> Transparent</label>
+        <label class="pill"><input id="bgBlack" type="radio" name="exportBg" value="black" /> Black</label>
+        <label class="pill"><input id="bgWhite" type="radio" name="exportBg" value="white" /> White</label>
+      </div>
+      <div class="muted" style="margin-top:8px;">Note: JPG format does not support transparency (will use selected background).</div>
+
+      <div class="sep" style="margin-top: 20px;"></div>
+
+      <label>Variations</label>
+      <div class="var-row" id="varRow" style="margin-top:10px;">
+        <label class="pill checked"><input id="vL" type="checkbox" checked /> L</label>
+        <label class="pill checked"><input id="vM" type="checkbox" checked /> M</label>
+        <label class="pill checked"><input id="vS" type="checkbox" checked /> S</label>
+      </div>
+      
+      <div id="exportPreview" style="margin-top: 12px; padding: 12px; background: #f8f9fa; border-radius: 8px; border: 1px solid #e8e9ea; display: none;">
+        <div style="font-size: 11px; font-weight: 700; color: #666; margin-bottom: 8px;">Output Filenames Preview:</div>
+        <div id="exportPreviewContent" style="font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #333; line-height: 1.6; max-height: 200px; overflow-y: scroll; overflow-x: hidden;"></div>
+      </div>
+      <style>
+        #exportPreviewContent::-webkit-scrollbar {
+          width: 8px;
+        }
+        #exportPreviewContent::-webkit-scrollbar-track {
+          background: #f0f0f0;
+          border-radius: 4px;
+        }
+        #exportPreviewContent::-webkit-scrollbar-thumb {
+          background: #c0c0c0;
+          border-radius: 4px;
+        }
+        #exportPreviewContent::-webkit-scrollbar-thumb:hover {
+          background: #a0a0a0;
+        }
+      </style>
+
+      <div class="sep" style="margin-top: 20px;"></div>
+
+      <div class="stack" style="gap: 12px;">
+        <button id="btnZip" class="btn-success" disabled style="width: 100%; padding: 12px;">Generate & Download ZIP</button>
+        <button id="btnSingle" disabled style="width: 100%; padding: 12px;">Download Images Individually</button>
+      </div>
+      <div class="muted" style="margin-top:10px;">Tip: Some browsers may block multiple downloads.</div>
+
+      <div class="sep" style="margin-top: 20px;"></div>
+
+      <label style="margin-top: 0;">Activity Log</label>
+      <div id="log" class="log" style="margin-top:10px;">Log will appear when files are uploaded.</div>
+    </div>
+  </div>
+
+  <!-- File Action Modal -->
+  <div id="fileActionModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: #fff; border-radius: 12px; padding: 24px; max-width: 400px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); position: relative; z-index: 1001;" onclick="event.stopPropagation();">
+      <h3 style="margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: #2a2a2a;">Files Already Loaded</h3>
+      <p style="margin: 0 0 20px 0; font-size: 13px; color: #666; line-height: 1.5;">
+        You have <span id="modalFileCount">0</span> file(s) already loaded. What would you like to do?
+      </p>
+      <div style="display: flex; gap: 10px;">
+        <button id="modalReplace" class="btn-primary" style="flex: 1; padding: 10px 16px; font-size: 13px;">Replace All</button>
+        <button id="modalAdd" class="btn-primary" style="flex: 1; padding: 10px 16px; font-size: 13px; background: linear-gradient(to bottom, #39c46a, #2ea85b);">Add Files</button>
+        <button id="modalCancel" style="flex: 1; padding: 10px 16px; font-size: 13px; border: 1px solid #d8d9da; border-radius: 8px; background: #fff; color: #666; cursor: pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const drop = document.getElementById('drop');
+  const fileInput = document.getElementById('file');
+  const btnZip = document.getElementById('btnZip');
+  const btnSingle = document.getElementById('btnSingle');
+  const logEl = document.getElementById('log');
+  const fileActionsEl = document.getElementById('fileActions');
+  const btnAddFiles = document.getElementById('btnAddFiles');
+  const btnResetFiles = document.getElementById('btnResetFiles');
+  const fileActionModal = document.getElementById('fileActionModal');
+  const modalFileCountEl = document.getElementById('modalFileCount');
+  const modalReplace = document.getElementById('modalReplace');
+  const modalAdd = document.getElementById('modalAdd');
+  const modalCancel = document.getElementById('modalCancel');
+
+  let pendingFiles = null;
+
+  const baseCanvasEl = document.getElementById('baseCanvas');
+  const baseMarginEl = document.getElementById('baseMargin');
+  const mSizeEl = document.getElementById('mSize');
+  const sSizeEl = document.getElementById('sSize');
+
+  const alphaThEl = document.getElementById('alphaTh');
+  const zipPrefixEl = document.getElementById('zipPrefix');
+  const viewPEREl = document.getElementById('viewPER');
+  const viewFROEl = document.getElementById('viewFRO');
+  const viewTOPEl = document.getElementById('viewTOP');
+  const fileTypeSEl = document.getElementById('fileTypeS');
+  const fileTypeXEl = document.getElementById('fileTypeX');
+  
+  const formatPNGEl = document.getElementById('formatPNG');
+  const formatJPGEl = document.getElementById('formatJPG');
+  const bgTransparentEl = document.getElementById('bgTransparent');
+  const bgBlackEl = document.getElementById('bgBlack');
+  const bgWhiteEl = document.getElementById('bgWhite');
+
+  const vL = document.getElementById('vL');
+  const vM = document.getElementById('vM');
+  const vS = document.getElementById('vS');
+
+  const productScaleEl = document.getElementById('productScale');
+  const productScaleValEl = document.getElementById('productScaleVal');
+  const btnFit = document.getElementById('btnFit');
+
+  const preview = document.getElementById('preview');
+  const pctx = preview.getContext('2d', { willReadFrequently: true });
+
+  const fitBadgeEl = document.getElementById('fitBadge');
+  const previewMetaEl = document.getElementById('previewMeta');
+  const fileInfoEl = document.getElementById('fileInfo');
+  const fileCountEl = document.getElementById('fileCount');
+  const fileCarouselEl = document.getElementById('fileCarousel');
+  const fileListSectionEl = document.getElementById('fileListSection');
+  const selectedFileListEl = document.getElementById('selectedFileList');
+  const queuedFileListEl = document.getElementById('queuedFileList');
+  const selectedCountEl = document.getElementById('selectedCount');
+  const queuedCountEl = document.getElementById('queuedCount');
+  const btnSelectAll = document.getElementById('btnSelectAll');
+  const btnDeselectAll = document.getElementById('btnDeselectAll');
+  const currentFileNameEl = document.getElementById('currentFileName');
+  const currentFileIndexEl = document.getElementById('currentFileIndex');
+  const totalFileCountEl = document.getElementById('totalFileCount');
+  const btnPrevFile = document.getElementById('btnPrevFile');
+  const btnNextFile = document.getElementById('btnNextFile');
+
+  const sizeGridEl = document.getElementById('sizeGrid');
+
+  // ✅ NEW: iOS wide toggles
+  const alignWideEl = document.getElementById('alignWide');
+  const alignToggleEl = document.getElementById('alignToggle');
+  const previewToggleEl = document.getElementById('previewToggle');
+
+  const seriesScaleEl = document.getElementById('seriesScale');
+
+  // State
+  let files = [];
+  let lastPreview = { file: null, variantLabel: 'L' };
+  let currentFileIndex = 0;
+  const fileSelectionMap = new Map(); // Map<file.name, boolean> - 선택된 파일 추적
+
+  // Preview optimization
+  const PREVIEW_SIZE = 500;
+  const ANALYSIS_MAX_SIZE = 1000;
+
+  // Cache for performance
+  const analysisCache = new Map();
+  const seriesScaleCache = new Map();
+
+  let state = {
+    previewMode: 'ruler', // 'ruler' | 'clean'
+    align: 'bottom'       // 'bottom' | 'center'
+  };
+
+  function log(msg) { logEl.textContent = msg; }
+  function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+  function roundInt(n) { return Math.max(1, Math.round(n)); }
+
+  function refreshVariationPills() {
+    document.querySelectorAll('.pill').forEach(lbl => {
+      const cb = lbl.querySelector('input[type="checkbox"]');
+      const rb = lbl.querySelector('input[type="radio"]');
+      if (cb) {
+        lbl.classList.toggle('checked', cb.checked);
+      } else if (rb) {
+        lbl.classList.toggle('checked', rb.checked);
+      }
+    });
+  }
+
+  function computeVariants() {
+    const baseCanvas = roundInt(Number(baseCanvasEl.value));
+    const baseMargin = roundInt(Number(baseMarginEl.value));
+    const mSize = roundInt(Number(mSizeEl.value));
+    const sSize = roundInt(Number(sSizeEl.value));
+
+    // Margin은 L의 margin 비율을 사용하여 계산
+    const marginRatio = baseMargin / baseCanvas;
+    const mMargin = roundInt(mSize * marginRatio);
+    const sMargin = roundInt(sSize * marginRatio);
+
+    const L = { label: "L", size: baseCanvas, margin: baseMargin, scale: 1 };
+    const M = { label: "M", size: mSize, margin: mMargin, scale: mSize / baseCanvas };
+    const S = { label: "S", size: sSize, margin: sMargin, scale: sSize / baseCanvas };
+    return { L, M, S };
+  }
+
+  function getSelectedVariants() {
+    const { L, M, S } = computeVariants();
+    const list = [];
+    if (vL.checked) list.push(L);
+    if (vM.checked) list.push(M);
+    if (vS.checked) list.push(S);
+    return list;
+  }
+
+  function renderFinalSizeCards() {
+    const { L, M, S } = computeVariants();
+    const variants = [L, M, S];
+
+    const rows = variants.map(v => {
+      const inner = v.size - 2 * v.margin;
+      const innerSafe = Math.max(0, inner);
+
+      return `
+        <div class="size-card">
+          <div class="top">
+            <div class="label">${v.label} <span class="mono" style="color:#666;">(x${v.scale})</span></div>
+            <div class="px">${v.size} × ${v.size}px</div>
+          </div>
+          <div class="sub">
+            Margin: <span class="mono">${v.margin}px</span> each side<br/>
+            Fit box: <span class="mono">${innerSafe} × ${innerSafe}px</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    sizeGridEl.innerHTML = rows;
+  }
+
+  // ---------- File UI ----------
+  drop.addEventListener('click', () => fileInput.click());
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragover'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('dragover');
+    const dropped = [...(e.dataTransfer.files || [])].filter(f => {
+      const type = (f.type || '').toLowerCase();
+      const name = (f.name || '').toLowerCase();
+      // MIME 타입 체크 또는 파일 확장자 체크
+      return type === 'image/png' || 
+             type === 'image/jpeg' || 
+             type === 'image/jpg' || 
+             name.endsWith('.png') || 
+             name.endsWith('.jpg') || 
+             name.endsWith('.jpeg');
+    });
+    if (dropped.length > 0) {
+      if (files.length > 0) {
+        showFileActionModal(dropped);
+      } else {
+        handleFiles(dropped, false);
+      }
+    }
+  });
+
+  fileInput.addEventListener('change', (e) => {
+    const selected = [...(e.target.files || [])].filter(f => {
+      const type = f.type.toLowerCase();
+      return type === 'image/png' || type === 'image/jpeg' || type === 'image/jpg' || 
+             f.name.toLowerCase().endsWith('.png') || 
+             f.name.toLowerCase().endsWith('.jpg') || 
+             f.name.toLowerCase().endsWith('.jpeg');
+    });
+    if (selected.length > 0) {
+      if (files.length > 0) {
+        showFileActionModal(selected);
+      } else {
+        handleFiles(selected, false);
+      }
+    }
+    fileInput.value = '';
+  });
+
+  async function findLargestFile(files, alphaThreshold) {
+    if (files.length <= 1) return files[0];
+
+    let maxArea = -1;
+    let largestFile = files[0];
+
+    const analyses = await Promise.all(
+      files.map(f => getCachedAnalysis(f, alphaThreshold, true))
+    );
+
+    for (let i = 0; i < files.length; i++) {
+      const analysis = analyses[i];
+      if (!analysis) continue;
+      const area = analysis.objW * analysis.objH;
+      if (area > maxArea) {
+        maxArea = area;
+        largestFile = files[i];
+      }
+    }
+    return largestFile;
+  }
+
+  async function handleFiles(newFiles, append = false) {
+    if (!newFiles.length) return;
+
+    if (append && files.length > 0) {
+      const existingNames = new Set(files.map(f => f.name));
+      const uniqueNewFiles = newFiles.filter(f => !existingNames.has(f.name));
+      files = [...files, ...uniqueNewFiles];
+      // 새 파일들은 기본적으로 선택 상태로 설정
+      uniqueNewFiles.forEach(file => {
+        if (fileSelectionMap.get(file.name) === undefined) {
+          fileSelectionMap.set(file.name, true);
+        }
+      });
+    } else {
+      files = newFiles;
+      // 모든 파일을 기본적으로 선택 상태로 설정
+      fileSelectionMap.clear();
+      newFiles.forEach(file => {
+        fileSelectionMap.set(file.name, true);
+      });
+    }
+
+    btnZip.disabled = false;
+    btnSingle.disabled = false;
+    
+    // 파일이 새로 로드될 때 항상 첫 번째 파일(인덱스 0)로 초기화
+    if (!append) {
+      currentFileIndex = 0;
+    }
+    
+    updateFileInfo();
+    updateFileActions();
+    updateExportPreview();
+
+    log(`Selected files: ${files.length}\n- ${files.map(f => f.name).join('\n- ')}`);
+
+    const variants = getSelectedVariants();
+    const preferred = variants.find(v => v.label === lastPreview.variantLabel) || variants[0] || computeVariants().L;
+
+    const alphaThreshold = Number(alphaThEl.value);
+    const seriesScale = seriesScaleEl.checked;
+
+    // currentFileIndex가 유효하지 않으면 0으로 설정
+    if (currentFileIndex < 0 || currentFileIndex >= files.length) {
+      currentFileIndex = 0;
+    }
+
+    let previewFile;
+    // 시리즈 스케일이고 파일이 여러 개일 때는 가장 큰 파일을 찾지만, currentFileIndex는 유지
+    if (seriesScale && files.length > 1) {
+      const largestFile = await findLargestFile(files, alphaThreshold);
+      // 시리즈 스케일일 때는 가장 큰 파일을 표시하지만, currentFileIndex는 유지
+      previewFile = largestFile;
+    } else {
+      // 일반적인 경우: currentFileIndex에 해당하는 파일 표시
+      previewFile = files[currentFileIndex];
+    }
+
+    lastPreview.file = previewFile;
+    lastPreview.variantLabel = preferred.label;
+    
+    // 카루셀 정보 업데이트
+    if (files.length > 1) {
+      updateCarouselInfo();
+    }
+
+    renderPreview(previewFile, preferred).catch(err => log(`Preview error: ${err.message}`));
+  }
+
+  // ---------- Image helpers ----------
+  async function readFileAsDataURL(file) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result);
+      fr.onerror = () => rej(fr.error);
+      fr.readAsDataURL(file);
+    });
+  }
+
+  async function loadImageFromFile(file) {
+    const url = await readFileAsDataURL(file);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    return img;
+  }
+
+  async function getCachedAnalysis(file, alphaThreshold, forPreview = false) {
+    const cacheKey = `${file.name}_${alphaThreshold}_${forPreview}`;
+    if (analysisCache.has(cacheKey)) return analysisCache.get(cacheKey);
+
+    const img = await loadImageFromFile(file);
+    const analysis = analyzeObject(img, alphaThreshold, forPreview);
+    if (analysis) analysisCache.set(cacheKey, analysis);
+    return analysis;
+  }
+
+  function findBBoxByAlpha(imgData, alphaThreshold) {
+    const { data, width, height } = imgData;
+    let x0 = width, y0 = height, x1 = -1, y1 = -1;
+    const BLACK_THRESHOLD = 30;  // 검정색 배경 임계값 (RGB 모두 < 30)
+    const WHITE_THRESHOLD = 225;  // 하얀색 배경 임계값 (RGB 모두 > 225)
+    
+    // 가장자리 샘플링으로 배경 색상 추정 (4개 모서리 + 중간 지점)
+    const edgeSamples = [];
+    const samplePoints = [
+      [0, 0], [width-1, 0], [0, height-1], [width-1, height-1], // 모서리
+      [Math.floor(width/2), 0], [Math.floor(width/2), height-1], // 상하 중간
+      [0, Math.floor(height/2)], [width-1, Math.floor(height/2)] // 좌우 중간
+    ];
+    
+    for (const [x, y] of samplePoints) {
+      if (x >= 0 && x < width && y >= 0 && y < height) {
+        const idx = (y * width + x) * 4;
+        edgeSamples.push({
+          r: data[idx],
+          g: data[idx + 1],
+          b: data[idx + 2],
+          a: data[idx + 3]
+        });
+      }
+    }
+    
+    // 가장자리 샘플의 평균 색상 계산
+    let avgR = 0, avgG = 0, avgB = 0;
+    let validSamples = 0;
+    for (const sample of edgeSamples) {
+      if (sample.a >= alphaThreshold) {
+        avgR += sample.r;
+        avgG += sample.g;
+        avgB += sample.b;
+        validSamples++;
+      }
+    }
+    if (validSamples > 0) {
+      avgR /= validSamples;
+      avgG /= validSamples;
+      avgB /= validSamples;
+    }
+    
+    // 배경 색상과의 유사도 임계값
+    const BG_SIMILARITY_THRESHOLD = 40;
+
+    for (let y = 0; y < height; y++) {
+      const row = y * width * 4;
+      for (let x = 0; x < width; x++) {
+        const idx = row + x * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const a = data[idx + 3];
+        
+        // Alpha 체크
+        const hasValidAlpha = a >= alphaThreshold;
+        if (!hasValidAlpha) continue;
+        
+        // 검정/하얀색 배경 제외 (순수 검정/하얀만)
+        const isPureBlack = r < BLACK_THRESHOLD && g < BLACK_THRESHOLD && b < BLACK_THRESHOLD;
+        const isPureWhite = r > WHITE_THRESHOLD && g > WHITE_THRESHOLD && b > WHITE_THRESHOLD;
+        
+        // 가장자리 샘플링으로 추정한 배경과 유사한 색상 제외
+        let isBackground = false;
+        if (isPureBlack || isPureWhite) {
+          isBackground = true;
+        } else if (validSamples > 0) {
+          // 가장자리 색상과 유사하면 배경으로 간주
+          const colorDiff = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
+          if (colorDiff < BG_SIMILARITY_THRESHOLD) {
+            isBackground = true;
+          }
+        }
+        
+        // 배경이 아닌 픽셀만 포함
+        if (!isBackground) {
+          if (x < x0) x0 = x;
+          if (y < y0) y0 = y;
+          if (x > x1) x1 = x;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0 || y1 < 0) return null;
+    return { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+  }
+
+  function analyzeObject(img, alphaThreshold, forPreview = false) {
+    let canvasWidth = img.naturalWidth;
+    let canvasHeight = img.naturalHeight;
+    let scale = 1;
+
+    if (forPreview && (canvasWidth > ANALYSIS_MAX_SIZE || canvasHeight > ANALYSIS_MAX_SIZE)) {
+      scale = Math.min(ANALYSIS_MAX_SIZE / canvasWidth, ANALYSIS_MAX_SIZE / canvasHeight);
+      canvasWidth = Math.round(canvasWidth * scale);
+      canvasHeight = Math.round(canvasHeight * scale);
+    }
+
+    const srcC = document.createElement('canvas');
+    srcC.width = canvasWidth;
+    srcC.height = canvasHeight;
+    const sctx = srcC.getContext('2d', { willReadFrequently: true });
+    sctx.clearRect(0, 0, srcC.width, srcC.height);
+    sctx.drawImage(img, 0, 0, canvasWidth, canvasHeight);
+
+    const imgData = sctx.getImageData(0, 0, srcC.width, srcC.height);
+    const bbox = findBBoxByAlpha(imgData, alphaThreshold);
+    if (!bbox) return null;
+
+    const objW = (bbox.x1 - bbox.x0) / scale;
+    const objH = (bbox.y1 - bbox.y0) / scale;
+
+    return { srcC, bbox, objW, objH, originalImg: img, scale: scale };
+  }
+
+  function computeFitScale(objW, objH, canvasSize, margin) {
+    const target = canvasSize - 2 * margin;
+    if (target <= 0) throw new Error('Margin too large; target area is 0 or less.');
+    return Math.min(target / objW, target / objH);
+  }
+
+  function composeToCanvas(analysis, canvasSize, margin, scale, align, backgroundColor = null) {
+    const { srcC, bbox, objW, objH, originalImg, scale: analysisScale } = analysis;
+    const drawW = objW * scale;
+    const drawH = objH * scale;
+
+    const outC = document.createElement('canvas');
+    outC.width = canvasSize;
+    outC.height = canvasSize;
+    const octx = outC.getContext('2d');
+    
+    // 배경 색상 설정
+    if (backgroundColor === 'black') {
+      octx.fillStyle = '#000000';
+      octx.fillRect(0, 0, canvasSize, canvasSize);
+    } else if (backgroundColor === 'white') {
+      octx.fillStyle = '#FFFFFF';
+      octx.fillRect(0, 0, canvasSize, canvasSize);
+    } else {
+      // 투명 (기본값)
+      octx.clearRect(0, 0, canvasSize, canvasSize);
+    }
+
+    const target = canvasSize - 2 * margin;
+    const dx = margin + (target - drawW) / 2;
+    const dy = (align === 'bottom')
+      ? (canvasSize - margin - drawH)
+      : (margin + (target - drawH) / 2);
+
+    const sourceBbox = (analysisScale && analysisScale !== 1)
+      ? { x0: bbox.x0 * (1/analysisScale), y0: bbox.y0 * (1/analysisScale), x1: bbox.x1 * (1/analysisScale), y1: bbox.y1 * (1/analysisScale) }
+      : bbox;
+
+    if (originalImg && analysisScale === 1) {
+      octx.drawImage(
+        originalImg,
+        bbox.x0, bbox.y0, objW, objH,
+        dx, dy, drawW, drawH
+      );
+    } else if (originalImg && analysisScale !== 1) {
+      octx.drawImage(
+        originalImg,
+        sourceBbox.x0, sourceBbox.y0, objW, objH,
+        dx, dy, drawW, drawH
+      );
+    } else {
+      octx.drawImage(
+        srcC,
+        bbox.x0, bbox.y0, bbox.x1 - bbox.x0, bbox.y1 - bbox.y0,
+        dx, dy, drawW, drawH
+      );
+    }
+
+    return { outC, dx, dy, drawW, drawH };
+  }
+
+  // ---------- Guides + Fit ----------
+  function drawMarginGuides(ctx, canvasSize, margin) {
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 192, 203, 0.35)";
+    ctx.fillRect(0, 0, canvasSize, margin);
+    ctx.fillRect(0, canvasSize - margin, canvasSize, margin);
+    ctx.fillRect(0, margin, margin, canvasSize - 2 * margin);
+    ctx.fillRect(canvasSize - margin, margin, margin, canvasSize - 2 * margin);
+
+    ctx.lineWidth = Math.max(2, Math.floor(canvasSize * 0.002));
+    ctx.setLineDash([12, 8]);
+    ctx.strokeStyle = "rgba(255, 20, 147, 0.9)";
+    ctx.strokeRect(margin, margin, canvasSize - 2*margin, canvasSize - 2*margin);
+
+    ctx.setLineDash([4, 8]);
+    ctx.strokeStyle = "rgba(255, 20, 147, 0.45)";
+    ctx.lineWidth = Math.max(1, Math.floor(canvasSize * 0.001));
+
+    ctx.beginPath();
+    ctx.moveTo(canvasSize/2, margin);
+    ctx.lineTo(canvasSize/2, canvasSize - margin);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(margin, canvasSize/2);
+    ctx.lineTo(canvasSize - margin, canvasSize/2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function computeFitStatus(canvasSize, margin, drawW, drawH, dx, dy, align) {
+    const target = canvasSize - 2 * margin;
+    const tol = 2;
+    const posTol = 3; // 위치 허용 오차를 조금 더 크게 설정 (스케일링 반올림 오차 고려)
+
+    const widthFits  = Math.abs(drawW - target) <= tol;
+    const heightFits = Math.abs(drawH - target) <= tol;
+
+    const expectedDx = margin + (target - drawW) / 2;
+    const xOk = Math.abs(dx - expectedDx) <= posTol;
+
+    const expectedDy = (align === 'bottom')
+      ? (canvasSize - margin - drawH)
+      : (margin + (target - drawH) / 2);
+    const yOk = Math.abs(dy - expectedDy) <= posTol;
+
+    // 핏 판정: 너비 또는 높이가 마진 박스에 맞고, 위치도 올바르면 핏으로 판단
+    // 단, 둘 다 맞는 경우를 우선적으로 표시
+    // 위치 오차는 스케일링 반올림 오차를 고려하여 더 관대하게 처리
+    const fit = (widthFits || heightFits) && xOk && yOk;
+    let reason;
+    if (fit) {
+      if (widthFits && heightFits) {
+        reason = "Perfect fit";
+      } else if (widthFits) {
+        reason = "Width matches margin";
+      } else {
+        reason = "Height matches margin";
+      }
+    } else {
+      reason = `Does not fit (wΔ=${Math.abs(drawW-target).toFixed(1)}, hΔ=${Math.abs(drawH-target).toFixed(1)})`;
+    }
+    return { fit, reason };
+  }
+
+  function setFitBadge(fit, reason, isSeriesScale = false) {
+    if (fit) {
+      fitBadgeEl.className = "badge fit";
+      const seriesLabel = isSeriesScale ? " · Series Scale" : "";
+      fitBadgeEl.textContent = `✅ FIT · ${reason}${seriesLabel}`;
+    } else if (isSeriesScale) {
+      fitBadgeEl.className = "badge fit";
+      fitBadgeEl.textContent = `ℹ️ Series Scale · Using reference scale`;
+    } else {
+      fitBadgeEl.className = "badge nofit";
+      fitBadgeEl.textContent = `⚠️ ${reason}`;
+    }
+  }
+
+  function updateFileInfo() {
+    if (files.length > 1) {
+      fileCarouselEl.style.display = 'block';
+      fileListSectionEl.style.display = 'block';
+      updateCarouselInfo();
+      updateFileList();
+    } else {
+      fileCarouselEl.style.display = 'none';
+      fileListSectionEl.style.display = 'none';
+    }
+    // fileInfo (Multiple Files 뱃지)는 더 이상 사용하지 않음
+  }
+
+  function updateFileActions() {
+    fileActionsEl.style.display = 'flex';
+    fileActionsEl.style.flexDirection = 'row';
+  }
+
+  function updateFileList() {
+    if (!selectedFileListEl || !queuedFileListEl) return;
+    
+    selectedFileListEl.innerHTML = '';
+    queuedFileListEl.innerHTML = '';
+    
+    let selectedCount = 0;
+    let queuedCount = 0;
+    
+    files.forEach((file, index) => {
+      const isSelected = fileSelectionMap.get(file.name) !== false; // 기본값은 true
+      if (fileSelectionMap.get(file.name) === undefined) {
+        fileSelectionMap.set(file.name, true); // 처음에는 모두 선택
+      }
+      
+      const isCurrentFile = index === currentFileIndex;
+      const item = document.createElement('div');
+      item.draggable = true;
+      item.dataset.fileName = file.name;
+      item.style.cssText = `display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; margin-bottom: 4px; background: ${isCurrentFile ? '#e8f4fd' : 'white'}; border: ${isCurrentFile ? '1px solid #4a90e2' : '1px solid transparent'}; cursor: move; transition: all 0.2s;`;
+      item.innerHTML = `
+        <input type="checkbox" data-file-index="${index}" data-file-name="${file.name}" ${isSelected ? 'checked' : ''} style="margin: 0; cursor: pointer;" />
+        <span class="file-name" data-file-index="${index}" style="flex: 1; font-size: 12px; color: ${isCurrentFile ? '#1a5a8a' : '#333'}; font-weight: ${isCurrentFile ? '600' : '400'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;">${file.name}</span>
+      `;
+      
+      // 드래그 시작
+      item.addEventListener('dragstart', (e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', file.name);
+        item.style.opacity = '0.5';
+      });
+      
+      // 드래그 종료
+      item.addEventListener('dragend', (e) => {
+        item.style.opacity = '1';
+        // 모든 드롭 영역의 하이라이트 제거
+        selectedFileListEl.classList.remove('drag-over');
+        queuedFileListEl.classList.remove('drag-over');
+      });
+      
+      // 체크박스 클릭 이벤트 (체크박스만 토글)
+      const checkbox = item.querySelector('input[type="checkbox"]');
+      checkbox.addEventListener('change', (e) => {
+        e.stopPropagation(); // 부모 클릭 이벤트 방지
+        const fileName = e.target.dataset.fileName;
+        fileSelectionMap.set(fileName, e.target.checked);
+        updateFileList(); // 리스트 재구성
+        updateExportPreview();
+      });
+      
+      // 파일명 클릭 이벤트 (프리뷰 전환)
+      const fileNameSpan = item.querySelector('.file-name');
+      fileNameSpan.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const fileIndex = parseInt(e.target.dataset.fileIndex);
+        if (fileIndex !== currentFileIndex) {
+          currentFileIndex = fileIndex;
+          updateCarouselInfo();
+          updateFileList(); // 현재 파일 하이라이트 업데이트
+          
+          // 프리뷰 업데이트
+          const variants = getSelectedVariants();
+          const preferred = variants.find(v => v.label === lastPreview.variantLabel) || variants[0] || computeVariants().L;
+          const alphaThreshold = Number(alphaThEl.value);
+          const seriesScale = seriesScaleEl.checked;
+          
+          let previewFile;
+          if (seriesScale && files.length > 1) {
+            const largestFile = await findLargestFile(files, alphaThreshold);
+            previewFile = largestFile;
+          } else {
+            previewFile = files[currentFileIndex];
+          }
+          
+          renderPreview(previewFile, preferred).catch(err => log(`Preview error: ${err.message}`));
+        }
+      });
+      
+      // 전체 아이템 클릭 시에도 파일명 클릭과 동일하게 동작 (체크박스 제외)
+      item.addEventListener('click', (e) => {
+        if (e.target.type !== 'checkbox') {
+          fileNameSpan.click();
+        }
+      });
+      
+      // 선택된 파일은 왼쪽, 언체크된 파일은 오른쪽으로 분류
+      if (isSelected) {
+        selectedFileListEl.appendChild(item);
+        selectedCount++;
+      } else {
+        queuedFileListEl.appendChild(item);
+        queuedCount++;
+      }
+    });
+    
+    // 카운트 업데이트
+    selectedCountEl.textContent = selectedCount;
+    queuedCountEl.textContent = queuedCount;
+    
+    // 드롭 영역 이벤트 설정
+    setupDropZones();
+  }
+  
+  function setupDropZones() {
+    // Selected Files 드롭 영역
+    selectedFileListEl.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      selectedFileListEl.classList.add('drag-over');
+      queuedFileListEl.classList.remove('drag-over');
+    });
+    
+    selectedFileListEl.addEventListener('dragleave', (e) => {
+      // 자식 요소로 이동한 경우는 제외
+      if (!selectedFileListEl.contains(e.relatedTarget)) {
+        selectedFileListEl.classList.remove('drag-over');
+      }
+    });
+    
+    selectedFileListEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      selectedFileListEl.classList.remove('drag-over');
+      const fileName = e.dataTransfer.getData('text/plain');
+      if (fileName) {
+        fileSelectionMap.set(fileName, true);
+        updateFileList();
+        updateExportPreview();
+      }
+    });
+    
+    // Queued Files 드롭 영역
+    queuedFileListEl.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      queuedFileListEl.classList.add('drag-over');
+      selectedFileListEl.classList.remove('drag-over');
+    });
+    
+    queuedFileListEl.addEventListener('dragleave', (e) => {
+      // 자식 요소로 이동한 경우는 제외
+      if (!queuedFileListEl.contains(e.relatedTarget)) {
+        queuedFileListEl.classList.remove('drag-over');
+      }
+    });
+    
+    queuedFileListEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      queuedFileListEl.classList.remove('drag-over');
+      const fileName = e.dataTransfer.getData('text/plain');
+      if (fileName) {
+        fileSelectionMap.set(fileName, false);
+        updateFileList();
+        updateExportPreview();
+      }
+    });
+  }
+
+  function getSelectedFiles() {
+    return files.filter(file => fileSelectionMap.get(file.name) !== false);
+  }
+
+  function updateExportPreview() {
+    const exportPreviewEl = document.getElementById('exportPreview');
+    const exportPreviewContentEl = document.getElementById('exportPreviewContent');
+    
+    if (!files.length) {
+      exportPreviewEl.style.display = 'none';
+      return;
+    }
+
+    const variants = getSelectedVariants();
+    if (!variants.length) {
+      exportPreviewEl.style.display = 'none';
+      return;
+    }
+
+    exportPreviewEl.style.display = 'block';
+    
+    const prefix = (zipPrefixEl && zipPrefixEl.value ? zipPrefixEl.value : "ItemImages").trim().replace(/\s+/g, "_");
+    const zipName = `${prefix}_${timestamp()}.zip`;
+    const productName = getProductName();
+    const selectedViews = getSelectedViews();
+    const fileType = getSelectedFileType();
+    const exportFormat = getExportFormat();
+    const ext = exportFormat === 'jpg' ? 'jpg' : 'png';
+    const dateStr = timestamp().split('_')[0];
+    
+    let previewHTML = `<div style="font-weight: 700; color: #1a1a1a; margin-bottom: 8px;">ZIP: ${zipName}</div>`;
+    previewHTML += `<div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e0e0e0;">`;
+    
+    const selectedFiles = getSelectedFiles();
+    
+    previewHTML += `<div style="font-weight: 700; color: #2c5f2d; margin-top: 8px; margin-bottom: 4px;">Current/Raw/</div>`;
+    for (const view of selectedViews) {
+      for (const f of selectedFiles) {
+        const baseName = safeBaseName(f.name);
+        const filename = `RW_${view}_${fileType}_${baseName}.${ext}`;
+        previewHTML += `<div style="padding-left: 12px; color: #555;">${filename}</div>`;
+      }
+    }
+    
+    for (const v of variants) {
+      const folderName = v.label === 'L' ? 'Large' : v.label === 'M' ? 'Medium' : v.label === 'S' ? 'Small' : v.label;
+      previewHTML += `<div style="font-weight: 700; color: #4a90e2; margin-top: 8px; margin-bottom: 4px;">Current/Master/${folderName}/</div>`;
+      for (const view of selectedViews) {
+        for (const f of selectedFiles) {
+          const baseName = safeBaseName(f.name);
+          const filename = `MW_${view}_${v.label}_${fileType}_${baseName}.${ext}`;
+          previewHTML += `<div style="padding-left: 12px; color: #555;">${filename}</div>`;
+        }
+      }
+    }
+    
+    previewHTML += `<div style="font-weight: 700; color: #8b4513; margin-top: 8px; margin-bottom: 4px;">History/Raw/</div>`;
+    for (const view of selectedViews) {
+      for (const f of selectedFiles) {
+        const baseName = safeBaseName(f.name);
+        const filename = `RW_${view}_${fileType}_${baseName}_${dateStr}.${ext}`;
+        previewHTML += `<div style="padding-left: 12px; color: #555;">${filename}</div>`;
+      }
+    }
+    
+    previewHTML += `</div>`;
+    exportPreviewContentEl.innerHTML = previewHTML;
+  }
+
+  function showFileActionModal(newFiles) {
+    pendingFiles = newFiles;
+    modalFileCountEl.textContent = files.length;
+    fileActionModal.style.display = 'flex';
+  }
+  function hideFileActionModal() {
+    fileActionModal.style.display = 'none';
+    pendingFiles = null;
+  }
+
+  function updateCarouselInfo() {
+    if (files.length === 0) return;
+
+    // currentFileIndex가 유효한지 확인하고, 유효하지 않으면 0으로 설정
+    if (currentFileIndex < 0 || currentFileIndex >= files.length) {
+      currentFileIndex = 0;
+    }
+
+    // currentFileIndex를 기준으로 파일 정보 업데이트
+    currentFileNameEl.textContent = files[currentFileIndex].name;
+    currentFileIndexEl.textContent = currentFileIndex + 1;
+    totalFileCountEl.textContent = files.length;
+
+    btnPrevFile.disabled = currentFileIndex === 0;
+    btnNextFile.disabled = currentFileIndex === files.length - 1;
+    
+    // lastPreview.file도 currentFileIndex에 맞게 업데이트
+    lastPreview.file = files[currentFileIndex];
+  }
+
+  function navigateToFile(direction) {
+    if (files.length <= 1) return;
+
+    if (direction === 'prev' && currentFileIndex > 0) {
+      currentFileIndex--;
+    } else if (direction === 'next' && currentFileIndex < files.length - 1) {
+      currentFileIndex++;
+    } else {
+      return;
+    }
+
+    const variants = getSelectedVariants();
+    const preferred = variants.find(v => v.label === lastPreview.variantLabel) || variants[0] || computeVariants().L;
+
+    lastPreview.file = files[currentFileIndex];
+    updateCarouselInfo();
+    updateFileList(); // 파일 목록에서 현재 파일 하이라이트 업데이트
+
+    renderPreview(files[currentFileIndex], preferred).catch(err => log(`Preview error: ${err.message}`));
+  }
+
+  // ---------- Series scale reference ----------
+  async function computeReferenceScaleForVariant(files, variant, alphaThreshold, forPreview = false) {
+    const cacheKey = `${files.map(f => f.name).join(',')}_${variant.size}_${variant.margin}_${alphaThreshold}_${forPreview}`;
+    if (seriesScaleCache.has(cacheKey)) return seriesScaleCache.get(cacheKey);
+
+    let maxArea = -1;
+    let ref = null;
+
+    const targetSize = forPreview ? PREVIEW_SIZE : variant.size;
+    const targetMargin = forPreview ? Math.round(variant.margin * (PREVIEW_SIZE / variant.size)) : variant.margin;
+
+    const analyses = await Promise.all(
+      files.map(f => getCachedAnalysis(f, alphaThreshold, forPreview))
+    );
+
+    for (let i = 0; i < files.length; i++) {
+      const analysis = analyses[i];
+      if (!analysis) continue;
+      const area = analysis.objW * analysis.objH;
+      if (area > maxArea) {
+        maxArea = area;
+        ref = { analysis, fileName: files[i].name };
+      }
+    }
+
+    if (!ref) throw new Error('Reference (largest product) not found. Check alpha/threshold.');
+
+    const refScale = computeFitScale(ref.analysis.objW, ref.analysis.objH, targetSize, targetMargin);
+    const result = { refScale, refName: ref.fileName };
+
+    seriesScaleCache.set(cacheKey, result);
+    return result;
+  }
+
+  // ---------- Preview render ----------
+  async function renderPreview(file, variant) {
+    const alphaThreshold = Number(alphaThEl.value);
+    const align = state.align;
+    // 시리즈 스케일 상태를 최신 값으로 읽어옴 (토글 시 즉시 반영되도록)
+    const seriesScale = seriesScaleEl.checked;
+
+    const productScale = Number(productScaleEl.value);
+    productScaleValEl.textContent = productScale.toFixed(2);
+
+    const previewSize = PREVIEW_SIZE;
+    const previewMargin = Math.round(variant.margin * (previewSize / variant.size));
+    const scaleRatio = previewSize / variant.size;
+
+    preview.width = previewSize;
+    preview.height = previewSize;
+
+    const analysis = await getCachedAnalysis(file, alphaThreshold, true);
+    if (!analysis) throw new Error('Object not detected. Try adjusting alpha threshold.');
+
+    let baseScale;
+    let refInfo = "";
+    if (seriesScale && files.length > 1) {
+      const ref = await computeReferenceScaleForVariant(files, variant, alphaThreshold, true);
+      baseScale = ref.refScale;
+      refInfo = `Series ref: ${ref.refName}`;
+    } else {
+      baseScale = computeFitScale(analysis.objW, analysis.objH, previewSize, previewMargin);
+    }
+
+    const finalScale = baseScale * productScale;
+
+    const { outC, dx, dy, drawW, drawH } = composeToCanvas(
+      analysis, previewSize, previewMargin, finalScale, align, null
+    );
+
+    pctx.clearRect(0, 0, preview.width, preview.height);
+    pctx.drawImage(outC, 0, 0);
+
+    if (state.previewMode === 'ruler') {
+      drawMarginGuides(pctx, previewSize, previewMargin);
+    }
+
+    // 실제 출력 크기를 기준으로 핏 상태 계산 (스케일링 반올림 오차 방지)
+    // 실제 출력 크기를 기준으로 baseScale을 다시 계산해야 정확한 핏 상태를 알 수 있음
+    let actualBaseScale;
+    if (seriesScale && files.length > 1) {
+      // 시리즈 스케일의 경우 실제 출력 크기를 기준으로 참조 스케일 계산
+      const ref = await computeReferenceScaleForVariant(files, variant, alphaThreshold, false);
+      actualBaseScale = ref.refScale;
+    } else {
+      // 일반적인 경우 실제 출력 크기를 기준으로 핏 스케일 계산
+      actualBaseScale = computeFitScale(analysis.objW, analysis.objH, variant.size, variant.margin);
+    }
+    const actualFinalScale = actualBaseScale * productScale;
+    
+    const actualDrawW = analysis.objW * actualFinalScale;
+    const actualDrawH = analysis.objH * actualFinalScale;
+    const actualTarget = variant.size - 2 * variant.margin;
+    const actualDx = variant.margin + (actualTarget - actualDrawW) / 2;
+    const actualDy = (align === 'bottom')
+      ? (variant.size - variant.margin - actualDrawH)
+      : (variant.margin + (actualTarget - actualDrawH) / 2);
+    const fitInfo = computeFitStatus(variant.size, variant.margin, actualDrawW, actualDrawH, actualDx, actualDy, align);
+    setFitBadge(fitInfo.fit, fitInfo.reason, seriesScale && files.length > 1);
+
+    pctx.save();
+    pctx.strokeStyle = "#ddd";
+    pctx.lineWidth = 1;
+    pctx.strokeRect(0, 0, previewSize, previewSize);
+    pctx.restore();
+
+    previewMetaEl.innerHTML =
+      `<b>Variant</b>: ${variant.label} (Canvas ${variant.size}px · Margin ${variant.margin}px)<br/>` +
+      `<b>Product Scale</b>: x${productScale.toFixed(2)}<br/>` +
+      `<b>Alignment</b>: ${align === 'bottom' ? 'Bottom' : 'Center'}<br/>` +
+      `<b>Preview Mode</b>: ${state.previewMode === 'ruler' ? 'Ruler' : 'Clean'}<br/>` +
+      `<b>Preview Resolution</b>: ${previewSize}px (optimized for speed)<br/>` +
+      (seriesScale && files.length > 1 ? `<b>Series Scale</b>: Using largest image as reference (${refInfo ? refInfo.replace('Series ref: ', '') : file.name})<br/>` : '');
+
+    lastPreview.file = file;
+    lastPreview.variantLabel = variant.label;
+
+    if (files.length > 1) updateCarouselInfo();
+  }
+
+  // ---------- Export helpers ----------
+  function getExportFormat() {
+    return formatJPGEl.checked ? 'jpg' : 'png';
+  }
+  
+  function getExportBackground() {
+    if (bgBlackEl.checked) return 'black';
+    if (bgWhiteEl.checked) return 'white';
+    return 'transparent';
+  }
+  
+  function canvasToBlob(canvas, format = 'png', backgroundColor = 'transparent') {
+    // JPG 포맷이거나 배경이 선택된 경우 배경 적용
+    if (format === 'jpg' || backgroundColor !== 'transparent') {
+      const tempCanvas = document.createElement('canvas');
+      tempCanvas.width = canvas.width;
+      tempCanvas.height = canvas.height;
+      const tempCtx = tempCanvas.getContext('2d');
+      
+      // 배경 색상 설정
+      if (backgroundColor === 'black') {
+        tempCtx.fillStyle = '#000000';
+        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+      } else if (backgroundColor === 'white') {
+        tempCtx.fillStyle = '#FFFFFF';
+        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+      }
+      
+      // 원본 캔버스 그리기
+      tempCtx.drawImage(canvas, 0, 0);
+      
+      // JPG는 투명도 지원 안 함
+      const mimeType = format === 'jpg' ? 'image/jpeg' : 'image/png';
+      const quality = format === 'jpg' ? 0.95 : undefined;
+      return new Promise((resolve) => tempCanvas.toBlob((blob) => resolve(blob), mimeType, quality));
+    }
+    
+    // PNG 투명 배경
+    return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
+  }
+
+  function downloadBlob(blob, filename) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  function safeBaseName(filename) {
+    return filename.replace(/\.(png|jpg|jpeg)$/i, '').replace(/[\\/:*?"<>|]+/g, '_');
+  }
+
+  // 파일명에서 정보 추출: RW_PER_S_HS-AG40.png -> { view: 'PER', type: 'S', product: 'HS-AG40' }
+  function parseFilename(filename) {
+    const base = filename.replace(/\.(png|jpg|jpeg)$/i, '');
+    const parts = base.split('_');
+    
+    if (parts.length >= 4 && parts[0] === 'RW') {
+      return {
+        view: parts[1], // PER, FRO, TOP
+        type: parts[2], // S, X
+        product: parts.slice(3).join('_') // HS-AG40 또는 더 긴 제품명
+      };
+    }
+    
+    // 패턴이 맞지 않으면 null 반환
+    return null;
+  }
+
+  function getSelectedViews() {
+    const views = [];
+    if (viewPEREl.checked) views.push('PER');
+    if (viewFROEl.checked) views.push('FRO');
+    if (viewTOPEl.checked) views.push('TOP');
+    return views;
+  }
+
+  function getProductName() {
+    // 파일명에서 제품명 자동 추출
+    for (const file of files) {
+      const parsed = parseFilename(file.name);
+      if (parsed && parsed.product) {
+        return parsed.product;
+      }
+    }
+    
+    // 파일명 패턴이 맞지 않으면 파일명에서 확장자 제거한 이름 사용
+    if (files.length > 0) {
+      const firstFile = files[0];
+      const baseName = safeBaseName(firstFile.name);
+      return baseName;
+    }
+    
+    return 'ITEM'; // 파일이 없을 때만 기본값 사용
+  }
+
+  function getSelectedFileType() {
+    if (!fileTypeSEl || !fileTypeXEl) return 'S';
+    return fileTypeXEl.checked ? 'X' : 'S';
+  }
+
+  // 이미지를 특정 크기로 리사이즈하는 함수 (비율 유지)
+  function resizeImageToSize(img, targetSize) {
+    const canvas = document.createElement('canvas');
+    canvas.width = targetSize;
+    canvas.height = targetSize;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    
+    // 비율을 유지하면서 리사이즈
+    const scale = Math.min(targetSize / img.width, targetSize / img.height);
+    const scaledWidth = img.width * scale;
+    const scaledHeight = img.height * scale;
+    const x = (targetSize - scaledWidth) / 2;
+    const y = (targetSize - scaledHeight) / 2;
+    
+    // 배경을 투명하게 (또는 나중에 배경색으로 채울 수 있음)
+    ctx.clearRect(0, 0, targetSize, targetSize);
+    ctx.drawImage(img, x, y, scaledWidth, scaledHeight);
+    
+    return canvas;
+  }
+
+  function timestamp() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+  }
+
+  // ---------- Actions ----------
+  btnSingle.addEventListener('click', async () => {
+    try {
+      if (!files.length) { log('No files loaded. Please upload files first.'); return; }
+      const variants = getSelectedVariants();
+      if (!variants.length) throw new Error('No variations selected.');
+
+      const alphaThreshold = Number(alphaThEl.value);
+      const align = state.align;
+      const seriesScale = seriesScaleEl.checked;
+      const tweak = Number(productScaleEl.value);
+
+      const exportFormat = getExportFormat();
+      const exportBg = getExportBackground();
+      
+      const selectedFiles = getSelectedFiles();
+      if (selectedFiles.length === 0) {
+        alert('Please select at least one file to export.');
+        return;
+      }
+      
+      let summary =
+        `Starting individual downloads: ${selectedFiles.length} of ${files.length} files\n` +
+        `alphaTh=${alphaThreshold}\n` +
+        `align=${align}\n` +
+        `scaleMode=${seriesScale ? 'series(reference by largest)' : 'fit each'}\n` +
+        `productScale=${tweak.toFixed(2)}x\n` +
+        `format=${exportFormat.toUpperCase()}\n` +
+        `background=${exportBg}\n` +
+        `variants=${variants.map(v=>`${v.label}(${v.size},M${v.margin})`).join(', ')}\n\n`;
+
+      for (const v of variants) {
+        let refScale = null;
+        let refName = null;
+
+        if (seriesScale) {
+          const ref = await computeReferenceScaleForVariant(selectedFiles, v, alphaThreshold, false);
+          refScale = ref.refScale;
+          refName = ref.refName;
+          summary += `> ${v.label} reference: ${refName} (scale=${refScale.toFixed(5)})\n`;
+        }
+
+        for (const f of selectedFiles) {
+          const analysis = await getCachedAnalysis(f, alphaThreshold, false);
+          if (!analysis) { summary += `SKIP: ${f.name} (object not detected)\n`; continue; }
+
+          const base = safeBaseName(f.name);
+          const baseScale = seriesScale ? refScale : computeFitScale(analysis.objW, analysis.objH, v.size, v.margin);
+          const finalScale = baseScale * tweak;
+          const { outC } = composeToCanvas(analysis, v.size, v.margin, finalScale, align, exportBg);
+          const blob = await canvasToBlob(outC, exportFormat, exportBg);
+
+          const ext = exportFormat === 'jpg' ? 'jpg' : 'png';
+          downloadBlob(blob, `${base}_${v.label}_${v.size}x${v.size}_M${v.margin}.${ext}`);
+          summary += `OK: ${f.name} → ${v.label}\n`;
+        }
+        summary += `\n`;
+      }
+
+      log(summary + `Complete! (Allow multiple downloads if your browser blocks them.)`);
+    } catch (err) {
+      log(`Error: ${err.message}`);
+    }
+  });
+
+  btnZip.addEventListener('click', async () => {
+    try {
+      const variants = getSelectedVariants();
+      if (!variants.length) throw new Error('No variations selected.');
+      if (!files.length) return;
+
+      const selectedFiles = getSelectedFiles();
+      if (selectedFiles.length === 0) {
+        alert('Please select at least one file to export.');
+        return;
+      }
+
+      const selectedViews = getSelectedViews();
+      if (selectedViews.length === 0) {
+        alert('Please select at least one view type (PER, FRO, or TOP) to export.');
+        return;
+      }
+
+      const alphaThreshold = Number(alphaThEl.value);
+      const align = state.align;
+      const seriesScale = seriesScaleEl.checked;
+      const tweak = Number(productScaleEl.value);
+
+      const prefix = (zipPrefixEl && zipPrefixEl.value ? zipPrefixEl.value : "ItemImages").trim().replace(/\s+/g, "_");
+      const zipName = `${prefix}_${timestamp()}.zip`;
+
+      const exportFormat = getExportFormat();
+      const exportBg = getExportBackground();
+      const productName = getProductName();
+      const fileType = getSelectedFileType();
+      const dateStr = timestamp().split('_')[0]; // YYYYMMDD_HHMM -> YYYYMMDD
+      
+      let summary =
+        `Starting ZIP generation: ${selectedFiles.length} of ${files.length} files\n` +
+        `Product: ${productName}\n` +
+        `Views: ${selectedViews.join(', ')}\n` +
+        `File Type: ${fileType} (${fileType === 'S' ? 'Standard' : 'Non-Standard'})\n` +
+        `alphaTh=${alphaThreshold}\n` +
+        `align=${align}\n` +
+        `scaleMode=${seriesScale ? 'series(reference by largest)' : 'fit each'}\n` +
+        `productScale=${tweak.toFixed(2)}x\n` +
+        `format=${exportFormat.toUpperCase()}\n` +
+        `background=${exportBg}\n` +
+        `variants=${variants.map(v=>`${v.label}(${v.size},M${v.margin})`).join(', ')}\n` +
+        `ZIP=${zipName}\n\n`;
+
+      const zip = new JSZip();
+      
+      // 폴더 구조 생성
+      const currentFolder = zip.folder('Current');
+      const rawFolder = currentFolder.folder('Raw');
+      const masterFolder = currentFolder.folder('Master');
+      const largeFolder = masterFolder.folder('Large');
+      const mediumFolder = masterFolder.folder('Medium');
+      const smallFolder = masterFolder.folder('Small');
+      const historyFolder = zip.folder('History');
+      const historyRawFolder = historyFolder.folder('Raw');
+
+      // 파일명 패턴 매칭 없이 모든 선택된 파일 처리
+      // 선택된 VIEW 타입 각각에 대해 모든 파일을 처리
+      let doneCount = 0;
+      let totalCount = 0;
+
+      // Current/Raw 폴더에 원본 파일 저장 (4000px로 리사이즈)
+      // 각 VIEW 타입에 대해 모든 선택된 파일을 처리
+      for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
+        const f = selectedFiles[fileIndex];
+        const baseName = safeBaseName(f.name);
+        
+        for (const view of selectedViews) {
+          const ext = exportFormat === 'jpg' ? 'jpg' : 'png';
+          // 각 파일의 원본 파일명 사용
+          const rawFileName = `RW_${view}_${fileType}_${baseName}.${ext}`;
+          
+          // 이미지를 로드하고 4000px로 리사이즈
+          const img = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = reject;
+              img.src = reader.result;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(f);
+          });
+          
+          const resizedCanvas = resizeImageToSize(img, 4000);
+          const blob = await canvasToBlob(resizedCanvas, exportFormat, exportBg);
+          const arrayBuf = await blob.arrayBuffer();
+          rawFolder.file(rawFileName, arrayBuf);
+          totalCount++;
+          summary += `Raw: ${f.name} → ${rawFileName} (resized to 4000px)\n`;
+        }
+      }
+
+      // Current/Master 폴더에 variant 파일 저장
+      for (const v of variants) {
+        let refScale = null;
+        let refName = null;
+
+        if (seriesScale) {
+          const ref = await computeReferenceScaleForVariant(selectedFiles, v, alphaThreshold, false);
+          refScale = ref.refScale;
+          refName = ref.refName;
+          summary += `> ${v.label} reference: ${refName} (scale=${refScale.toFixed(5)})\n`;
+        }
+
+        // 폴더 선택: L -> Large, M -> Medium, S -> Small
+        let targetFolder;
+        if (v.label === 'L') {
+          targetFolder = largeFolder;
+        } else if (v.label === 'M') {
+          targetFolder = mediumFolder;
+        } else if (v.label === 'S') {
+          targetFolder = smallFolder;
+        } else {
+          continue; // 알 수 없는 variant는 건너뛰기
+        }
+
+        // 각 VIEW 타입에 대해 모든 선택된 파일을 처리
+        for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
+          const f = selectedFiles[fileIndex];
+          const baseName = safeBaseName(f.name);
+          
+          for (const view of selectedViews) {
+            const analysis = await getCachedAnalysis(f, alphaThreshold, false);
+            if (!analysis) {
+              summary += `SKIP: ${f.name} (object not detected)\n`;
+              doneCount++;
+              continue;
+            }
+
+            const baseScale = seriesScale ? refScale : computeFitScale(analysis.objW, analysis.objH, v.size, v.margin);
+            const finalScale = baseScale * tweak;
+
+            const { outC } = composeToCanvas(analysis, v.size, v.margin, finalScale, align, exportBg);
+            const blob = await canvasToBlob(outC, exportFormat, exportBg);
+            const arrayBuf = await blob.arrayBuffer();
+
+            const ext = exportFormat === 'jpg' ? 'jpg' : 'png';
+            // 각 파일의 원본 파일명 사용
+            const masterFileName = `MW_${view}_${v.label}_${fileType}_${baseName}.${ext}`;
+            targetFolder.file(masterFileName, arrayBuf);
+
+            doneCount++;
+            totalCount++;
+            log(`${summary}\nProgress: ${doneCount}/${totalCount} (${Math.round(doneCount/totalCount*100)}%)\nCurrent: ${f.name} → ${masterFileName}`);
+          }
+        }
+      }
+
+      // History/Raw 폴더에 날짜가 붙은 파일 저장 (항상 생성)
+      // 각 VIEW 타입에 대해 모든 선택된 파일을 처리
+      for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
+        const f = selectedFiles[fileIndex];
+        const baseName = safeBaseName(f.name);
+        
+        for (const view of selectedViews) {
+          const ext = exportFormat === 'jpg' ? 'jpg' : 'png';
+          // 각 파일의 원본 파일명 사용
+          const historyFileName = `RW_${view}_${fileType}_${baseName}_${dateStr}.${ext}`;
+          
+          // 이미지를 로드하고 4000px로 리사이즈
+          const img = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = reject;
+              img.src = reader.result;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(f);
+          });
+          
+          const resizedCanvas = resizeImageToSize(img, 4000);
+          const blob = await canvasToBlob(resizedCanvas, exportFormat, exportBg);
+          const arrayBuf = await blob.arrayBuffer();
+          historyRawFolder.file(historyFileName, arrayBuf);
+          totalCount++;
+          summary += `History: ${f.name} → ${historyFileName} (resized to 4000px)\n`;
+        }
+      }
+
+      log(summary + `Compressing ZIP...`);
+      const zipBlob = await zip.generateAsync({ type: "blob" }, (metadata) => {
+        log(`${summary}\nCompressing ZIP: ${metadata.percent.toFixed(1)}%`);
+      });
+
+      downloadBlob(zipBlob, zipName);
+      log(summary + `Complete! ZIP download started.`);
+    } catch (err) {
+      log(`Error: ${err.message}`);
+    }
+  });
+
+  // ---------- Re-render ----------
+  async function rerenderIfPossible() {
+    refreshVariationPills();
+    renderFinalSizeCards();
+    updateFileInfo();
+    updateFileActions();
+    updateExportPreview();
+
+    const variants = getSelectedVariants();
+    if (!variants.length) {
+      // 파일이 없어도 그리드 표시
+      renderEmptyPreview();
+      return;
+    }
+
+    if (!files.length) {
+      // 파일이 없어도 그리드 표시
+      renderEmptyPreview();
+      return;
+    }
+
+    const currentVariant = variants.find(v => v.label === (lastPreview.variantLabel || 'L')) || variants[0];
+    const alphaThreshold = Number(alphaThEl.value);
+    // 시리즈 스케일 상태는 아래에서 다시 확인하므로 여기서는 참고용으로만 사용
+    const seriesScale = seriesScaleEl.checked;
+
+    // currentFileIndex가 유효하지 않으면 0으로 설정
+    if (currentFileIndex < 0 || currentFileIndex >= files.length) {
+      currentFileIndex = 0;
+    }
+
+    // 시리즈 스케일일 때는 가장 큰 이미지를 프리뷰에 표시하지만, currentFileIndex는 유지
+    // 시리즈 스케일 상태를 최신 값으로 다시 확인 (토글 직후 즉시 반영되도록)
+    const currentSeriesScale = seriesScaleEl.checked;
+    let previewFile;
+    if (currentSeriesScale && files.length > 1) {
+      previewFile = await findLargestFile(files, alphaThreshold);
+      // currentFileIndex는 변경하지 않음 (사용자가 선택한 파일 인덱스 유지)
+    } else {
+      // 일반적인 경우: currentFileIndex에 해당하는 파일 표시
+      previewFile = files[currentFileIndex];
+    }
+
+    if (!previewFile) {
+      renderEmptyPreview();
+      return;
+    }
+
+    lastPreview.file = previewFile;
+
+    // 카루셀 정보 업데이트
+    if (files.length > 1) {
+      updateCarouselInfo();
+    }
+
+    try {
+      // renderPreview 함수 내부에서도 seriesScaleEl.checked를 다시 읽지만,
+      // 여기서도 최신 값을 확인하여 즉시 반영되도록 함
+      await renderPreview(previewFile, currentVariant);
+    } catch (err) {
+      log(`Preview error: ${err.message}`);
+      renderEmptyPreview();
+    }
+  }
+
+  function renderEmptyPreview() {
+    const variants = getSelectedVariants();
+    const variant = variants[0] || { size: 4000, margin: 500 };
+    const previewSize = PREVIEW_SIZE;
+    const previewMargin = Math.round(variant.margin * (previewSize / variant.size));
+
+    preview.width = previewSize;
+    preview.height = previewSize;
+
+    pctx.clearRect(0, 0, preview.width, preview.height);
+
+    if (state.previewMode === 'ruler') {
+      drawMarginGuides(pctx, previewSize, previewMargin);
+    }
+
+    pctx.save();
+    pctx.strokeStyle = "#ddd";
+    pctx.lineWidth = 1;
+    pctx.strokeRect(0, 0, previewSize, previewSize);
+    pctx.restore();
+
+    fitBadgeEl.textContent = '—';
+    fitBadgeEl.className = 'badge nofit';
+    previewMetaEl.innerHTML = `<b>No files loaded</b><br/>Upload images to see preview.`;
+  }
+
+  // ---------- NEW: iOS wide toggle behaviors ----------
+  function syncAlignToggleUI() {
+    const isCenter = (state.align === 'center');
+    if (isCenter) {
+      alignToggleEl.classList.add('on');
+    } else {
+      alignToggleEl.classList.remove('on');
+    }
+    alignWideEl.dataset.value = isCenter ? 'right' : 'left';
+  }
+
+  function syncPreviewToggleUI() {
+    const isRuler = (state.previewMode === 'ruler');
+    // Grid가 켜져있을 때(ruler) .on 클래스를 추가 (슬라이더가 오른쪽)
+    if (isRuler) {
+      previewToggleEl.classList.add('on');
+    } else {
+      previewToggleEl.classList.remove('on');
+    }
+  }
+
+  alignToggleEl.addEventListener('click', () => {
+    state.align = (state.align === 'bottom') ? 'center' : 'bottom';
+    syncAlignToggleUI();
+    rerenderIfPossible();
+  });
+
+  // allow clicking labels too
+  alignWideEl.addEventListener('click', (e) => {
+    const isClickOnSwitch = e.target.closest('#alignToggle');
+    if (isClickOnSwitch) return;
+    const isRight = e.target.closest('.right');
+    const isLeft = e.target.closest('.left');
+    if (isRight) state.align = 'center';
+    if (isLeft) state.align = 'bottom';
+    syncAlignToggleUI();
+    rerenderIfPossible();
+  });
+
+  previewToggleEl.addEventListener('click', () => {
+    // 토글 클릭 시 상태 변경: ruler(켜짐) <-> clean(꺼짐)
+    state.previewMode = (state.previewMode === 'ruler') ? 'clean' : 'ruler';
+    syncPreviewToggleUI();
+    rerenderIfPossible();
+  });
+
+  seriesScaleEl.addEventListener('change', async (e) => {
+    // 시리즈 스케일 변경 시 캐시 클리어
+    seriesScaleCache.clear();
+    // 시리즈 스케일 모드 변경 시 분석 캐시도 클리어하여 재계산되도록 함
+    analysisCache.clear();
+    // 즉시 프리뷰 업데이트 (await로 완료될 때까지 기다림)
+    await rerenderIfPossible();
+  });
+
+  const inputs = [baseCanvasEl, baseMarginEl, alphaThEl, mSizeEl, sSizeEl, vL, vM, vS, zipPrefixEl, viewPEREl, viewFROEl, viewTOPEl, fileTypeSEl, fileTypeXEl].filter(el => el !== null);
+  inputs.forEach(el => {
+    if (el) {
+      el.addEventListener('change', () => {
+        if (el === alphaThEl) {
+          analysisCache.clear();
+          seriesScaleCache.clear();
+        }
+        rerenderIfPossible();
+      });
+    }
+  });
+
+  // Export format and background options
+  function syncBackgroundOptions() {
+    const isJPG = formatJPGEl.checked;
+    // JPG 선택 시 투명 옵션 비활성화
+    bgTransparentEl.disabled = isJPG;
+    const bgTransparentLabel = bgTransparentEl.closest('label.pill');
+    if (bgTransparentLabel) {
+      bgTransparentLabel.style.opacity = isJPG ? '0.5' : '1';
+      bgTransparentLabel.style.pointerEvents = isJPG ? 'none' : 'auto';
+    }
+    
+    // JPG 선택 시 투명이 선택되어 있으면 White로 자동 전환
+    if (isJPG && bgTransparentEl.checked) {
+      bgWhiteEl.checked = true;
+    }
+    
+    refreshVariationPills();
+    updateExportPreview();
+  }
+  
+  formatPNGEl.addEventListener('change', syncBackgroundOptions);
+  formatJPGEl.addEventListener('change', syncBackgroundOptions);
+  
+  [bgTransparentEl, bgBlackEl, bgWhiteEl].forEach(el => {
+    el.addEventListener('change', () => {
+      refreshVariationPills();
+      updateExportPreview();
+    });
+  });
+
+  // View type 변경 시 미리보기 업데이트
+  viewPEREl.addEventListener('change', updateExportPreview);
+  viewFROEl.addEventListener('change', updateExportPreview);
+  viewTOPEl.addEventListener('change', updateExportPreview);
+  
+  // File type 변경 시 미리보기 업데이트
+  fileTypeSEl.addEventListener('change', updateExportPreview);
+  fileTypeXEl.addEventListener('change', updateExportPreview);
+  
+  // 초기 상태 동기화
+  syncBackgroundOptions();
+
+  productScaleEl.addEventListener('input', () => {
+    productScaleValEl.textContent = Number(productScaleEl.value).toFixed(2);
+    rerenderIfPossible();
+  });
+
+  btnFit.addEventListener('click', () => {
+    productScaleEl.value = '1.00';
+    productScaleValEl.textContent = '1.00';
+    rerenderIfPossible();
+  });
+
+  btnPrevFile.addEventListener('click', () => navigateToFile('prev'));
+  btnNextFile.addEventListener('click', () => navigateToFile('next'));
+
+  btnAddFiles.addEventListener('click', () => fileInput.click());
+  btnResetFiles.addEventListener('click', () => {
+    files = [];
+    lastPreview = { file: null, variantLabel: 'L' };
+    currentFileIndex = 0;
+    btnZip.disabled = true;
+    btnSingle.disabled = true;
+    analysisCache.clear();
+    seriesScaleCache.clear();
+    updateFileInfo();
+    updateFileActions();
+    updateExportPreview();
+    log('Files reset.');
+  });
+
+  modalReplace.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (pendingFiles) {
+      handleFiles(pendingFiles, false);
+      hideFileActionModal();
+    }
+  });
+  modalAdd.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (pendingFiles) {
+      handleFiles(pendingFiles, true);
+      hideFileActionModal();
+    }
+  });
+  modalCancel.addEventListener('click', (e) => {
+    e.stopPropagation();
+    hideFileActionModal();
+  });
+
+  fileActionModal.addEventListener('click', (e) => {
+    if (e.target === fileActionModal) {
+      hideFileActionModal();
+    }
+  });
+
+  // Initial sync
+  refreshVariationPills();
+  renderFinalSizeCards();
+  seriesScaleEl.checked = false;
+  updateFileActions();
+
+  // ✅ initialize toggle UI - ensure defaults are set correctly
+  state.align = 'bottom';        // default: Bottom Align
+  state.previewMode = 'ruler';   // default: Grid on
+  syncAlignToggleUI();
+  syncPreviewToggleUI();
+  
+  // File selection buttons
+  btnSelectAll.addEventListener('click', () => {
+    files.forEach(file => fileSelectionMap.set(file.name, true));
+    updateFileList();
+    updateExportPreview();
+  });
+
+  btnDeselectAll.addEventListener('click', () => {
+    files.forEach(file => fileSelectionMap.set(file.name, false));
+    updateFileList();
+    updateExportPreview();
+  });
+  
+  // 초기 프리뷰 그리드 표시 및 Export 미리보기 업데이트
+  updateExportPreview();
+  rerenderIfPossible();
+</script>
+</body>
+</html>
